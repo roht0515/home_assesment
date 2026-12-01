@@ -1,0 +1,39 @@
+{
+  "name": "exclusive-resorts-inquiry-qa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QA take-home assessment: exploratory testing, test plan, Playwright UI automation and Postman API automation for the Exclusive Resorts inquiry form (staging).",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:regression": "playwright test --grep @regression",
+    "test:negative": "playwright test --grep @negative",
+    "test:a11y": "playwright test --grep @a11y",
+    "test:chromium": "playwright test --project=chromium",
+    "test:webkit": "playwright test --project=webkit",
+    "test:headed": "playwright test --headed --project=chromium",
+    "report": "playwright show-report",
+    "api:test": "newman run postman/collection.json -e postman/environment.json -r cli,htmlextra --reporter-htmlextra-export newman/report.html",
+    "api:safe": "newman run postman/collection.json -e postman/environment.json --folder Negative --folder Contract --folder Method -r cli,htmlextra --reporter-htmlextra-export newman/report.html",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "dotenv": "^18.0.10",
+    "eslint": "^10.16.0",
+    "eslint-plugin-playwright": "^2.12.2",
+    "newman": "^6.2.3",
+    "newman-reporter-htmlextra": "^1.23.1",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
