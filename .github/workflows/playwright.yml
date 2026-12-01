@@ -1,0 +1,144 @@
+name: QA – Inquiry form
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 11 * * 1-5' # nightly regression, Mon–Fri 11:00 UTC
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Playwright tag to run'
+        type: choice
+        options: ['@smoke', '@regression', '@negative', '@a11y', 'all']
+        default: '@smoke'
+      run_chromium:
+        description: 'Also run Chromium (needs WAF allow-list, see BLOCKER-01)'
+        type: boolean
+        default: false
+      run_api:
+        description: 'Run the Postman collection with Newman'
+        type: boolean
+        default: false
+
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Staging only. Automated runs never target production.
+  BASE_URL: ${{ vars.BASE_URL || 'https://public-site.stage.exclusiveresorts.com' }}
+  CANDIDATE_NAME: ${{ vars.CANDIDATE_NAME || 'Candidate' }}
+  CANDIDATE_DOMAIN: ${{ vars.CANDIDATE_DOMAIN || 'example.com' }}
+  ALLOW_LIVE_SUBMIT: 'false'
+
+jobs:
+  static:
+    name: Lint & typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+
+  e2e:
+    name: Playwright (${{ matrix.project }})
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [webkit, mobile-webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install browser
+        run: npx playwright install --with-deps webkit
+      - name: Select suite
+        id: suite
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SUITE="${{ inputs.suite }}"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            SUITE="@regression"
+          else
+            SUITE="@smoke"
+          fi
+          if [ "$SUITE" = "all" ]; then echo "grep=" >> "$GITHUB_OUTPUT"; else echo "grep=--grep $SUITE" >> "$GITHUB_OUTPUT"; fi
+      - name: Run tests
+        run: npx playwright test --project=${{ matrix.project }} ${{ steps.suite.outputs.grep }}
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: playwright-report/
+          retention-days: 14
+      - name: Upload traces & videos
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.project }}
+          path: test-results/
+          retention-days: 7
+
+  e2e-chromium:
+    name: Playwright (chromium, opt-in)
+    needs: static
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_chromium }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RUN_CHROMIUM: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=chromium ${{ inputs.suite != 'all' && format('--grep {0}', inputs.suite) || '' }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-chromium
+          path: playwright-report/
+          retention-days: 14
+
+  api:
+    name: Postman / Newman
+    needs: static
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # allowLiveLead stays false: requests that could create a real lead skip themselves.
+      - run: npm run api:test
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: newman-report
+          path: newman/
+          retention-days: 14

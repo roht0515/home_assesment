@@ -1,2 +1,110 @@
-# home_assesment
-This is the repository for the test assesment for apextechinc
+# Exclusive Resorts – Inquiry Form · QA Take-Home
+
+Exploratory testing, test design, Playwright UI automation and Postman API automation for the membership-inquiry form on **staging**: https://public-site.stage.exclusiveresorts.com/inquire/
+
+> **No real leads were created.** Every automated submission is stubbed. A fail-closed network guard aborts any un-stubbed call to the lead endpoints. Postman requests that could create a lead are gated off by default.
+
+## Deliverables
+
+| # | Deliverable | Where |
+|---|---|---|
+| 3.1 | Exploratory testing & bug report | [docs/bug-report.md](docs/bug-report.md) · notes: [docs/exploratory-session-notes.md](docs/exploratory-session-notes.md) |
+| 3.2 | Test plan & test cases | [docs/test-plan.md](docs/test-plan.md) |
+| 3.3 | Playwright UI automation | [playwright/](playwright) · [playwright.config.ts](playwright.config.ts) · [CI workflow](.github/workflows/playwright.yml) |
+| 3.4 | Postman API automation | [postman/collection.json](postman/collection.json) · [postman/environment.json](postman/environment.json) · [docs/api-findings.md](docs/api-findings.md) |
+| 3.5 | README & walkthrough | this file · [docs/walkthrough-script.md](docs/walkthrough-script.md) |
+
+### Highlights from exploration
+- **BUG-01 (High):** the phone field wipes or rewrites the number when the async IP geolocation resolves after the user started typing (e.g. `+1 202…` becomes `+591 2 025550143`).
+- **BUG-02 (High):** staging posts the full lead PII to the **production** Facebook-events endpoint, *before* the lead is submitted.
+- **BUG-04/05/06 (Medium):** the honeypot is announced to screen readers as a required field; the consent error is invisible; the dropdowns can't be used with the keyboard.
+- **BLOCKER-01:** the CloudFront WAF blocks headless Chromium and Postman/Newman (documented, not bypassed).
+
+## Prerequisites
+- Node.js 20+ (22 recommended, see `.nvmrc`) and npm
+- Git
+- Optional: the Postman desktop app (the collection also runs with Newman, which is installed as a dev dependency)
+
+## Setup
+```bash
+npm ci
+npx playwright install --with-deps webkit     # add "chromium" if you plan to use RUN_CHROMIUM=true
+cp .env.example .env                           # optional: BASE_URL, CANDIDATE_NAME, CANDIDATE_DOMAIN
+```
+
+## Running the Playwright suite
+
+| Goal | Command |
+|---|---|
+| Full regression (WebKit desktop + 375 px) | `npm test` |
+| Smoke only | `npm run test:smoke` |
+| Regression tag | `npm run test:regression` |
+| Negative cases | `npm run test:negative` |
+| Accessibility | `npm run test:a11y` |
+| Headed, single engine | `npx playwright test --project=webkit --headed` |
+| Open last HTML report | `npm run report` |
+| Include Chromium (needs WAF allow-list) | `RUN_CHROMIUM=true npx playwright test --project=chromium` |
+
+Tags: `@smoke`, `@regression`, `@negative`, `@a11y`, `@mobile` (the 375 px project runs only `@mobile` tests).
+
+Known open bugs are covered by tests marked `test.fail()` with an `issue` annotation (TC-06b, TC-13b, TC-13c). They pass while the bug exists and turn red once it's fixed, which is the signal to drop the marker.
+
+### Design decisions
+- **Page Object Model:** `InquiryPage` plus components (`PhoneInput`, `CustomSelect`, `ConsentBanner`). Specs never contain raw selectors.
+- **User-facing locators:** `getByRole`/`getByText` everywhere. There are three documented CSS exceptions, each explained in code:
+  - the form root `#pardot-short-form` (the `<form>` has no accessible name, and the page renders a second form with another "Submit" button);
+  - the honeypot `#hp-field` (invisible by design);
+  - the custom dropdowns (no ARIA role, which is BUG-06).
+- **Network sandbox** (`playwright/utils/network.ts`, auto fixture):
+  - `stubSubmit()` fulfils `POST /submit-form/`, captures and decodes the payload (JSON wrapping a URL-encoded string), and supports latency for double-submit tests;
+  - a fail-closed guard aborts any un-stubbed lead request and fails the test;
+  - third-party trackers are blocked, including the prod `/fb-events` endpoint;
+  - `/validate-email/` and the `ip2c.org` geolocation are pinned so results don't depend on where CI runs.
+- **Config:** retries (2 on CI), fully parallel, HTML reporter (plus JUnit/GitHub on CI), trace on first retry, screenshots and video on failure.
+- **Browsers:** WebKit desktop and WebKit at 375 px run by default. Chromium is defined but opt-in, because staging's WAF returns 403 to `HeadlessChrome`. I chose not to spoof the user agent to get around a bot rule.
+
+## Running the API collection (Postman / Newman)
+```bash
+npx newman run postman/collection.json -e postman/environment.json
+npm run api:test        # same, plus HTML report at newman/report.html
+```
+- **Switch staging/production** by changing a single variable, `baseUrl`. `postman/environment.production.json` is a placeholder; don't run it without written approval.
+- `allowLiveLead=false` (default): API-01 (happy path), API-04 (no consent) and API-05 (SQLi with a valid email) skip themselves and send nothing, because they could create a real CRM lead.
+- Today the collection fails against staging: the WAF answers 403 to `PostmanRuntime`. A dedicated global assertion reports this. What I observed with other clients, and what I'd ask for, is in [docs/api-findings.md](docs/api-findings.md).
+
+## CI (GitHub Actions)
+[`.github/workflows/playwright.yml`](.github/workflows/playwright.yml):
+- **static:** `npm ci`, lint (ESLint + Prettier), typecheck.
+- **e2e:** matrix `webkit` / `mobile-webkit`. Runs `@smoke` on PRs and pushes to `main`, `@regression` nightly (Mon–Fri), or the chosen tag on manual dispatch. HTML reports are uploaded as artifacts; traces and videos on failure.
+- **e2e-chromium:** manual opt-in (`run_chromium`), for once the runner's IPs are allow-listed.
+- **api:** manual opt-in (`run_api`). Newman runs with `allowLiveLead=false` and the HTML report is uploaded.
+- `BASE_URL`, `CANDIDATE_NAME` and `CANDIDATE_DOMAIN` come from repository variables. No secrets are needed, and `ALLOW_LIVE_SUBMIT` is forced to `false`.
+
+## Project structure
+```text
+.github/workflows/playwright.yml   CI
+docs/                              bug report, test plan, exploratory notes, API findings, walkthrough, evidence/
+playwright/
+  pages/InquiryPage.ts             Page Object (+ components/)
+  fixtures/inquiry.fixtures.ts     test.extend: network sandbox, submitStub, inquiryPage
+  fixtures/test-data.ts            lead builders, invalid emails, XSS payloads
+  utils/network.ts                 stubs, guard, third-party blocking
+  utils/payload.ts                 submit payload decoder
+  tests/*.spec.ts                  specs by area (core, validation, compliance-security, ux-a11y)
+postman/                           collection + environments
+playwright.config.ts
+```
+
+## Known limitations
+- **Chromium and Newman are blocked by the staging WAF.** Coverage runs on WebKit (desktop + 375 px).
+- **The real 200 response of `/submit-form/` is unverified**, by decision (no live leads). The stub mirrors the contract the front-end code expects.
+- **Server-side consent enforcement (TC-17 / API-04)** is designed but not executed. It needs a sandbox handler.
+- Exploration was scripted (headless WebKit). There was no manual NVDA/VoiceOver session.
+
+## With another day
+1. Get a WAF allow-list or QA header, then enable Chromium and Firefox and run the API suite, including API-01/04/05 against a sandbox handler.
+2. Add a regression test for BUG-01 (delayed geolocation stub plus typing) once the expected behaviour is agreed.
+3. Contract tests (Zod/OpenAPI) for `/submit-form/` and `/validate-email/`.
+4. Visual regression at 375/768/1366 px and a Lighthouse CI accessibility budget.
+5. A light k6 smoke against a non-lead-creating endpoint to track p95 over time.
+6. A manual screen-reader pass (NVDA + VoiceOver iOS) of the full flow, including step 2.
