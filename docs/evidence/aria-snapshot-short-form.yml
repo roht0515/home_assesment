@@ -1,0 +1,42 @@
+- paragraph: "Please enter your contact details to request more information:"
+- text: Name*
+- textbox "Name*":
+  - /placeholder: First
+- textbox "Last"
+- text: Email*
+- textbox "Email*":
+  - /placeholder: name@example.com
+- text: Postal Code*
+- textbox "Postal Code*":
+  - /placeholder: Postal Code
+- text: Phone* Numbers only, please. You may include a + for international codes.
+- button "Country Code Selector": ▼
+- textbox "Enter a phone number"
+- group "Preferred Contact Method*":
+  - text: "Preferred Contact Method* Choose how you'd like to hear from us:"
+  - list:
+    - listitem:
+      - radio "Phone"
+      - text: Phone
+    - listitem:
+      - radio "Text"
+      - text: Text
+    - listitem:
+      - radio "Email"
+      - text: Email
+- checkbox "I expressly consent to receive emails from Exclusive Resorts. I may opt-out with an unsubscribe link at any time. I agree to the terms of the Privacy Policy.*"
+- text: I expressly consent to receive emails from Exclusive Resorts. I may opt-out with an unsubscribe link at any time. I agree to the terms of the
+- link "Privacy Policy":
+  - /url: /privacy-policy/
+- text: .*
+- checkbox "Stay in the know. Sign up for sms updates for the latest club news Sign up to get texts from Exclusive Resorts about promotions and news. By checking this box, you agree to receive automated promotional and personalized marketing text messages (i.e. promotions) from Exclusive Resorts at the cell number used when signing up. Consent is not a condition of any purchase. Reply HELP for help and STOP to cancel. Msg frequency varies. Msg & data rates may apply. View Terms and Privacy."
+- heading "Stay in the know. Sign up for sms updates for the latest club news" [level=6]
+- text: Sign up to get texts from Exclusive Resorts about promotions and news. By checking this box, you agree to receive automated promotional and personalized marketing text messages (i.e. promotions) from Exclusive Resorts at the cell number used when signing up. Consent is not a condition of any purchase. Reply HELP for help and STOP to cancel. Msg frequency varies. Msg & data rates may apply. View
+- link "Terms":
+  - /url: /legal-notices/
+- text: and
+- link "Privacy":
+  - /url: /privacy-policy/
+- text: .
+- button "Submit"
+- textbox "Can we message you?*"
