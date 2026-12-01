@@ -14,11 +14,29 @@ Exploratory testing, test design, Playwright UI automation and Postman API autom
 | 3.4 | Postman API automation | [postman/collection.json](postman/collection.json) · [postman/environment.json](postman/environment.json) · [docs/api-findings.md](docs/api-findings.md) |
 | 3.5 | README & walkthrough | this file · [docs/SETUP.md](docs/SETUP.md) (setup & commands) · [docs/walkthrough-script.md](docs/walkthrough-script.md) |
 
-### Highlights from exploration
-- **BUG-01 (High):** the phone field wipes or rewrites the number when the async IP geolocation resolves after the user started typing (e.g. `+1 202…` becomes `+591 2 025550143`).
-- **BUG-02 (High):** staging posts the full lead PII to the **production** Facebook-events endpoint, *before* the lead is submitted.
-- **BUG-04/05/06 (Medium):** the honeypot is announced to screen readers as a required field; the consent error is invisible; the dropdowns can't be used with the keyboard.
-- **BLOCKER-01:** the CloudFront WAF blocks headless Chromium and Postman/Newman (documented, not bypassed).
+## Bugs found
+
+**12 bugs + 1 test-infrastructure blocker.** Each has steps, expected/actual results, evidence and impact in the full report → **[docs/bug-report.md](docs/bug-report.md)**.
+
+| ID | Severity | Title | Area |
+|---|---|---|---|
+| BUG-01 | 🔴 High | Phone number wiped or rewritten when the async IP geolocation resolves after the user starts typing (`+1 202 555 0143` → `+591 2 025550143`) | Functional / Data |
+| BUG-02 | 🔴 High | Staging posts the lead's PII (name, email, phone, ZIP) to the **production** Facebook-events endpoint, *before* the lead is submitted | Privacy / Environment |
+| BUG-03 | 🟠 Medium | Backend failure shows a raw technical message containing the user's PII (`error 500 {"Email":…}`) | UX / Security |
+| BUG-04 | 🟠 Medium | Honeypot is exposed to screen readers as "Can we message you?\*"; users who fill it are blocked as bots | Accessibility / Conversion |
+| BUG-05 | 🟠 Medium | Missing consent shows no field-level error, and focus is not moved to the first error | Compliance UX / A11y |
+| BUG-06 | 🟠 Medium | "Preferred Time/Days" dropdowns can't be used with the keyboard and have no ARIA role | Accessibility |
+| BUG-07 | 🟠 Medium | Last name and Phone have no programmatic label (placeholder only); duplicate IDs in the DOM | Accessibility |
+| BUG-08 | 🟠 Medium | Postal-code rules follow the visitor's IP country, not the address (US visitor can't enter `SW1A 1AA`; others can enter `-`) | Validation |
+| BUG-09 | 🟠 Medium | `/submit-form/` returns 502 for GET/PUT/malformed bodies instead of 405/4xx | API |
+| BUG-10 | 🟡 Low | Name accepts digits-only and emoji; ZIP accepts `00000` | Data quality |
+| BUG-11 | 🟡 Low | Generic error banner shown inconsistently and rendered twice | UX |
+| BUG-12 | 🟡 Low | Radio-button touch targets are 19 px tall at 375 px (WCAG 2.5.8 asks for 24 px) | A11y / Mobile |
+| BLOCKER-01 | ⚪ Info | CloudFront WAF returns 403 to headless Chromium and Postman/Newman (documented, not bypassed) | Test infrastructure |
+
+**Most interesting find: BUG-01.** It means lost or corrupted leads at the top of the funnel. The root cause was proven by delaying the geolocation response, and the test suite itself has to wait for that lookup for the same reason (see `InquiryPage.goto()`).
+
+Bugs with open automated coverage, marked `test.fail()`: BUG-05 → `TC-06b`, BUG-06 → `TC-13c`, BUG-07 → `TC-13b`. Exploration log: [docs/exploratory-session-notes.md](docs/exploratory-session-notes.md).
 
 ## Prerequisites
 - Node.js 20+ (22 recommended, see `.nvmrc`) and npm
