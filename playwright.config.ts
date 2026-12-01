@@ -36,6 +36,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     locale: 'en-US',
+    headless: true,
     timezoneId: 'America/Denver',
     actionTimeout: 15_000,
     navigationTimeout: 30_000,
