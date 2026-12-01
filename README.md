@@ -12,7 +12,7 @@ Exploratory testing, test design, Playwright UI automation and Postman API autom
 | 3.2 | Test plan & test cases | [docs/test-plan.md](docs/test-plan.md) |
 | 3.3 | Playwright UI automation | [playwright/](playwright) · [playwright.config.ts](playwright.config.ts) · [CI workflow](.github/workflows/playwright.yml) |
 | 3.4 | Postman API automation | [postman/collection.json](postman/collection.json) · [postman/environment.json](postman/environment.json) · [docs/api-findings.md](docs/api-findings.md) |
-| 3.5 | README & walkthrough | this file · [docs/walkthrough-script.md](docs/walkthrough-script.md) |
+| 3.5 | README & walkthrough | this file · [docs/SETUP.md](docs/SETUP.md) (setup & commands) · [docs/walkthrough-script.md](docs/walkthrough-script.md) |
 
 ### Highlights from exploration
 - **BUG-01 (High):** the phone field wipes or rewrites the number when the async IP geolocation resolves after the user started typing (e.g. `+1 202…` becomes `+591 2 025550143`).
@@ -26,6 +26,8 @@ Exploratory testing, test design, Playwright UI automation and Postman API autom
 - Optional: the Postman desktop app (the collection also runs with Newman, which is installed as a dev dependency)
 
 ## Setup
+> 📘 Full step-by-step guide with every command, options and troubleshooting: **[docs/SETUP.md](docs/SETUP.md)**
+
 ```bash
 npm ci
 npx playwright install --with-deps webkit     # add "chromium" if you plan to use RUN_CHROMIUM=true
