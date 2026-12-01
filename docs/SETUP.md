@@ -206,18 +206,27 @@ Folders: `Baseline` (API-01), `Negative` (API-02/03/04/05/09/10), `Method` (API-
 | `postman/environment.json` | **Staging** (default) |
 | `postman/environment.production.json` | Production placeholder. **Do not run without written approval.** |
 
-Staging and production differ by a single variable, `baseUrl`. Other variables: `submitPath`, `formName`, `candidateName`, `emailUser`, `emailDomain`, `maxResponseMs` (2000) and `allowLiveLead`.
+Staging and production differ by a single variable, `baseUrl`. Other variables: `submitPath`, `formName`, `candidateName`, `emailUser`, `emailDomain`, `maxResponseMs` (2000), `allowLiveLead` and `liveLeadUrl` (see 8.3).
 
 Override a variable from the CLI without editing files:
 ```powershell
 npx newman run postman/collection.json -e postman/environment.json --env-var "maxResponseMs=3000"
 ```
 
-### 8.3 Live-lead gate
+### 8.3 Live-lead gate (two-key opt-in)
 
-API-01 (happy path), API-04 (no consent) and API-05 (SQL injection with a valid email) could create a **real CRM lead**. While `allowLiveLead=false` (default) they **skip themselves and send no request**. Enable them only against an approved sandbox:
+API-01 (happy path), API-04 (no consent) and API-05 (SQL injection with a valid email) could create a **real CRM lead**. They are guarded by two environment variables:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `liveLeadUrl` | `http://gated.invalid/` | URL these 3 requests are sent to. The default host is unroutable, so **nothing leaves the machine**; Newman shows them as `[errored] ENOTFOUND gated.invalid` and that's expected. |
+| `allowLiveLead` | `false` | When not `true`, the requests' assertions are skipped (`[skipped] … gated by allowLiveLead`). |
+
+Newman resolves the URL **before** pre-request scripts run, so the URL variable is the hard gate. Enable both keys only against an approved sandbox:
 ```powershell
-npx newman run postman/collection.json -e postman/environment.json --env-var "allowLiveLead=true"
+npx newman run postman/collection.json -e postman/environment.json `
+  --env-var "allowLiveLead=true" `
+  --env-var "liveLeadUrl=https://<approved-sandbox>/submit-form/"
 ```
 
 ### 8.4 Expected result today
@@ -320,7 +329,7 @@ REPORTS      npm run report
 API TESTS    npx newman run postman/collection.json -e postman/environment.json
              npm run api:test                 + HTML report (newman/report.html)
              ... --folder Negative | Method | Contract | Baseline
-             ... --env-var "allowLiveLead=true"   (approved sandbox only)
+             ... --env-var "allowLiveLead=true" --env-var "liveLeadUrl=<sandbox>/submit-form/"   (approved sandbox only)
 
 QUALITY      npm run lint | npm run format | npm run typecheck
 ```

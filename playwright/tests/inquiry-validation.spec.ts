@@ -1,7 +1,7 @@
-﻿import { test, expect } from '../fixtures/inquiry.fixtures';
+import { test, expect } from '../fixtures/inquiry.fixtures';
 import { buildValidLead, invalidEmails } from '../fixtures/test-data';
 
-test.describe('Inquiry form â€“ field validation', () => {
+test.describe('Inquiry form – field validation', () => {
   test(
     'TC-03 empty submit is blocked with required-field errors',
     { tag: ['@smoke', '@regression', '@negative'] },

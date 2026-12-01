@@ -2,14 +2,60 @@
   "id": "4a2d9b7e-8c3f-4e1a-b6d5-7f0e9c2a3b44",
   "name": "Exclusive Resorts – PRODUCTION (placeholder – do not run without written approval)",
   "values": [
-    { "key": "baseUrl", "value": "https://exclusiveresorts.com", "type": "default", "enabled": true },
-    { "key": "submitPath", "value": "/submit-form/", "type": "default", "enabled": true },
-    { "key": "formName", "value": "SHORT_FORM", "type": "default", "enabled": true },
-    { "key": "candidateName", "value": "<CANDIDATE_NAME>", "type": "default", "enabled": true },
-    { "key": "emailUser", "value": "qa.candidate", "type": "default", "enabled": true },
-    { "key": "emailDomain", "value": "<YOUR_DOMAIN>", "type": "default", "enabled": true },
-    { "key": "maxResponseMs", "value": "2000", "type": "default", "enabled": true },
-    { "key": "allowLiveLead", "value": "false", "type": "default", "enabled": true }
+    {
+      "key": "baseUrl",
+      "value": "https://exclusiveresorts.com",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "submitPath",
+      "value": "/submit-form/",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "formName",
+      "value": "SHORT_FORM",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "candidateName",
+      "value": "<CANDIDATE_NAME>",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "emailUser",
+      "value": "qa.candidate",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "emailDomain",
+      "value": "<YOUR_DOMAIN>",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "maxResponseMs",
+      "value": "2000",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "allowLiveLead",
+      "value": "false",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "liveLeadUrl",
+      "value": "http://gated.invalid/",
+      "type": "default",
+      "enabled": true
+    }
   ],
   "_postman_variable_scope": "environment"
 }

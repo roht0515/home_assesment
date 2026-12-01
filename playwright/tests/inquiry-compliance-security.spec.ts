@@ -1,7 +1,7 @@
-﻿import { test, expect } from '../fixtures/inquiry.fixtures';
+import { test, expect } from '../fixtures/inquiry.fixtures';
 import { buildValidLead, xssPayloads } from '../fixtures/test-data';
 
-test.describe('Inquiry form â€“ compliance & security', () => {
+test.describe('Inquiry form – compliance & security', () => {
   test(
     'TC-06 submission is blocked while the marketing-consent checkbox is unchecked',
     { tag: ['@smoke', '@regression', '@negative'] },

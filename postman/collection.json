@@ -1,685 +1,682 @@
-﻿{
-    "info":  {
-                 "_postman_id":  "6b6f0c3e-2f8a-4b8e-9b3e-6a1f2d3c4e5f",
-                 "name":  "Exclusive Resorts – Inquiry form API",
-                 "description":  "API checks for the inquiry form backend (`POST {{baseUrl}}/submit-form/`).\n\nContract observed from the front-end: header `Content-Type: application/x-www-form-urlencoded`, body JSON `{\"values\": \"\u003curl-encoded fields\u003e\", \"form\": \"SHORT_FORM\"}`; success = 200 `{\"data\": {\"id\": \u003cpardotId\u003e}}`.\n\nSafety: requests that could create a real CRM lead (valid email) are skipped unless the environment variable `allowLiveLead` is `true`. Switch staging/production by changing `baseUrl` only.",
-                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-             },
-    "event":  [
-                  {
-                      "listen":  "prerequest",
-                      "script":  {
-                                     "type":  "text/javascript",
-                                     "exec":  [
-                                                  "// Shared helpers (assigned without let/const so request-level scripts can use them).",
-                                                  "qa = {",
-                                                  "  validFields() {",
-                                                  "    const base = pm.environment.get(\u0027baseUrl\u0027);",
-                                                  "    return {",
-                                                  "      Email: `${pm.environment.get(\u0027emailUser\u0027)}+api-${Date.now()}@${pm.environment.get(\u0027emailDomain\u0027)}`,",
-                                                  "      Phone: \u0027+1 202 555 0143\u0027,",
-                                                  "      FirstName: \u0027QA Candidate\u0027,",
-                                                  "      LastName: pm.environment.get(\u0027candidateName\u0027) || \u0027Candidate\u0027,",
-                                                  "      ZIP: \u002780202\u0027,",
-                                                  "      termsAgreement: \u0027true\u0027,",
-                                                  "      FBID: \u0027\u0027, GCLID: \u0027\u0027, msclkid: \u0027\u0027, C_SFDCLastCampaignID: \u0027\u0027,",
-                                                  "      C_Page_URL: `${base}/inquire/`,",
-                                                  "      smsOptIn: \u0027\u0027, preferredTime: \u0027\u0027, preferredDays: \u0027\u0027,",
-                                                  "      preferredContactType: \u0027Email\u0027,",
-                                                  "      Braze_Campaign_ID: \u0027\u0027, Referrer_URL: \u0027\u0027",
-                                                  "    };",
-                                                  "  },",
-                                                  "  // URLSearchParams is not guaranteed in the Postman sandbox, so encode manually (form encoding: space -\u003e \u0027+\u0027).",
-                                                  "  encode(fields) {",
-                                                  "    return Object.entries(fields)",
-                                                  "      .map(([k, v]) =\u003e `${encodeURIComponent(k)}=${encodeURIComponent(v).replace(/%20/g, \u0027+\u0027)}`)",
-                                                  "      .join(\u0027\u0026\u0027);",
-                                                  "  },",
-                                                  "  buildBody({ overrides = {}, omit = [] } = {}) {",
-                                                  "    const fields = Object.assign(qa.validFields(), overrides);",
-                                                  "    omit.forEach((k) =\u003e delete fields[k]);",
-                                                  "    pm.variables.set(\u0027sentEmail\u0027, fields.Email || \u0027\u0027);",
-                                                  "    return JSON.stringify({ values: qa.encode(fields), form: pm.environment.get(\u0027formName\u0027) });",
-                                                  "  },",
-                                                  "  /**",
-                                                  "   * Requests carrying a syntactically valid email may create a real lead.",
-                                                  "   * Fail-safe gate: pm.execution.skipRequest() is not honoured by every Newman version, so the request",
-                                                  "   * is also re-pointed to a harmless static file and its tests are skipped.",
-                                                  "   */",
-                                                  "  requireLiveLeadPermission() {",
-                                                  "    const base = pm.environment.get(\u0027baseUrl\u0027);",
-                                                  "    if (String(pm.environment.get(\u0027allowLiveLead\u0027)) === \u0027true\u0027) {",
-                                                  "      pm.variables.set(\u0027liveTarget\u0027, base + pm.environment.get(\u0027submitPath\u0027));",
-                                                  "      return true;",
-                                                  "    }",
-                                                  "    console.warn(`SKIPPED ${pm.info.requestName}: may create a real CRM lead (set allowLiveLead=true to run)`);",
-                                                  "    pm.variables.set(\u0027skipped\u0027, true);",
-                                                  "    // The request URL is {{liveTarget}}: point it at a harmless static file and send an empty body.",
-                                                  "    pm.variables.set(\u0027liveTarget\u0027, base + \u0027/version.json\u0027);",
-                                                  "    pm.variables.set(\u0027body\u0027, \u0027{}\u0027);",
-                                                  "    if (pm.execution \u0026\u0026 pm.execution.skipRequest) pm.execution.skipRequest();",
-                                                  "    return false;",
-                                                  "  },",
-                                                  "  /** Use at the top of a test script: returns true when the request was gated off. */",
-                                                  "  skippedTests() {",
-                                                  "    if (!pm.variables.get(\u0027skipped\u0027)) return false;",
-                                                  "    pm.test.skip(`${pm.info.requestName} (gated by allowLiveLead)`, () =\u003e {});",
-                                                  "    return true;",
-                                                  "  }",
-                                                  "};"
-                                              ]
-                                 }
-                  },
-                  {
-                      "listen":  "test",
-                      "script":  {
-                                     "type":  "text/javascript",
-                                     "exec":  [
-                                                  "if (pm.variables.get(\u0027skipped\u0027)) return;",
-                                                  "const maxMs = Number(pm.environment.get(\u0027maxResponseMs\u0027) || 2000);",
-                                                  "pm.test(\u0027[global] not blocked by CloudFront WAF (see docs/api-findings.md)\u0027, () =\u003e {",
-                                                  "  const blocked = pm.response.code === 403 \u0026\u0026 /cloudfront/i.test(pm.response.text());",
-                                                  "  pm.expect(blocked, \u0027CloudFront returned 403 \"Request blocked\" for this client\u0027).to.equal(false);",
-                                                  "});",
-                                                  "pm.test(`[global] response time \u003c ${maxMs}ms`, () =\u003e pm.expect(pm.response.responseTime).to.be.below(maxMs));",
-                                                  "pm.test(\u0027[global] no server internals leaked\u0027, () =\u003e {",
-                                                  "  const body = pm.response.text();",
-                                                  "  pm.expect(body).to.not.match(/stack|Exception|at \\/|SQL|syntax error|ORA-|SQLSTATE|node_modules/i);",
-                                                  "});",
-                                                  "pm.test(\u0027[global] never a 5xx for client input\u0027, () =\u003e pm.expect(pm.response.code).to.be.below(500));"
-                                              ]
-                                 }
-                  }
-              ],
-    "item":  [
-                 {
-                     "name":  "Baseline",
-                     "description":  "Happy path. Creates a REAL lead: gated by allowLiveLead.",
-                     "item":  [
-                                  {
-                                      "name":  "API-01 POST all valid fields",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.unset(\u0027skipped\u0027);",
-                                                                                    "if (qa.requireLiveLeadPermission()) pm.variables.set(\u0027body\u0027, qa.buildBody());"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "if (qa.skippedTests()) return;",
-                                                                                    "pm.test(\u0027status is 200\u0027, () =\u003e pm.response.to.have.status(200));",
-                                                                                    "pm.test(\u0027JSON response\u0027, () =\u003e pm.response.to.be.json);",
-                                                                                    "pm.test(\u0027success payload has data.id\u0027, () =\u003e {",
-                                                                                    "  const json = pm.response.json();",
-                                                                                    "  pm.expect(json).to.have.nested.property(\u0027data.id\u0027);",
-                                                                                    "  pm.expect(String(json.data.id)).to.match(/^\\d+$/);",
-                                                                                    "});"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{liveTarget}}",
-                                                                  "host":  [
-                                                                               "{{liveTarget}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  }
-                              ]
-                 },
-                 {
-                     "name":  "Negative",
-                     "description":  "Validation must be enforced server-side. Requests without a valid email cannot create a lead and run by default.",
-                     "item":  [
-                                  {
-                                      "name":  "API-02 POST missing required field (Email)",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.set(\u0027body\u0027, qa.buildBody({ omit: [\u0027Email\u0027] }));"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027status is 4xx\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
-                                                                                    "pm.test(\u0027field-level error mentions Email\u0027, () =\u003e pm.expect(pm.response.text()).to.match(/email/i));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}{{submitPath}}",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}{{submitPath}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "API-03 POST malformed email",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.set(\u0027body\u0027, qa.buildBody({ overrides: { Email: \u0027foo@\u0027 } }));"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027status is 4xx\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
-                                                                                    "pm.test(\u0027validation error mentions Email\u0027, () =\u003e pm.expect(pm.response.text()).to.match(/email/i));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}{{submitPath}}",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}{{submitPath}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "API-04 POST without consent flag",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.unset(\u0027skipped\u0027);",
-                                                                                    "if (qa.requireLiveLeadPermission()) pm.variables.set(\u0027body\u0027, qa.buildBody({ omit: [\u0027termsAgreement\u0027] }));"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "if (qa.skippedTests()) return;",
-                                                                                    "pm.test(\u0027status is 4xx (server-side consent enforcement)\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
-                                                                                    "pm.test(\u0027error mentions consent/terms\u0027, () =\u003e pm.expect(pm.response.text()).to.match(/terms|consent|agreement/i));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{liveTarget}}",
-                                                                  "host":  [
-                                                                               "{{liveTarget}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "API-05 POST SQL-injection payload in name",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.unset(\u0027skipped\u0027);",
-                                                                                    "if (qa.requireLiveLeadPermission()) pm.variables.set(\u0027body\u0027, qa.buildBody({ overrides: { FirstName: \"Robert\u0027); DROP TABLE leads;--\", LastName: \"\u0027 OR \u00271\u0027=\u00271\" } }));"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "if (qa.skippedTests()) return;",
-                                                                                    "pm.test(\u0027handled without server error\u0027, () =\u003e pm.expect(pm.response.code).to.be.oneOf([200, 400, 422]));",
-                                                                                    "pm.test(\u0027no database error leaked\u0027, () =\u003e pm.expect(pm.response.text()).to.not.match(/SQL|syntax|ORA-|SQLSTATE|mysql|postgres/i));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{liveTarget}}",
-                                                                  "host":  [
-                                                                               "{{liveTarget}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "API-09 POST empty JSON body",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.set(\u0027body\u0027, \u0027{}\u0027);"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027status is 400\u0027, () =\u003e pm.response.to.have.status(400));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}{{submitPath}}",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}{{submitPath}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "API-10 POST oversized name (5000 chars, invalid email)",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.set(\u0027body\u0027, qa.buildBody({ overrides: { Email: \u0027not-an-email\u0027, FirstName: \u0027A\u0027.repeat(5000) } }));"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027rejected with 4xx (400/413/422)\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}{{submitPath}}",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}{{submitPath}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  }
-                              ]
-                 },
-                 {
-                     "name":  "Method",
-                     "item":  [
-                                  {
-                                      "name":  "API-06 GET on the submit endpoint",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027status is 405 Method Not Allowed\u0027, () =\u003e pm.response.to.have.status(405));",
-                                                                                    "pm.test(\u0027Allow header advertises POST\u0027, () =\u003e pm.expect(pm.response.headers.get(\u0027Allow\u0027) || \u0027\u0027).to.match(/POST/));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "GET",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}{{submitPath}}",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}{{submitPath}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  }
-                              ]
-                 },
-                 {
-                     "name":  "Contract",
-                     "item":  [
-                                  {
-                                      "name":  "API-07 Response time p95 over 10 calls",
-                                      "description":  "Measured on a request that cannot create a lead (missing Email), so the check is repeatable in CI. Trade-off: it times the rejection path, not the full Pardot round-trip.",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.set(\u0027body\u0027, qa.buildBody({ omit: [\u0027Email\u0027] }));"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "const maxMs = Number(pm.environment.get(\u0027maxResponseMs\u0027) || 2000);",
-                                                                                    "const times = [pm.response.responseTime];",
-                                                                                    "const req = {",
-                                                                                    "  url: pm.request.url.toString(),",
-                                                                                    "  method: \u0027POST\u0027,",
-                                                                                    "  header: pm.request.headers.toObject(),",
-                                                                                    "  body: { mode: \u0027raw\u0027, raw: pm.variables.get(\u0027body\u0027) }",
-                                                                                    "};",
-                                                                                    "function next(remaining) {",
-                                                                                    "  if (remaining === 0) {",
-                                                                                    "    const sorted = times.slice().sort((a, b) =\u003e a - b);",
-                                                                                    "    const p95 = sorted[Math.ceil(0.95 * sorted.length) - 1];",
-                                                                                    "    console.log(`API-07 samples(ms)=${JSON.stringify(times)} p95=${p95}`);",
-                                                                                    "    pm.test(`p95 over ${times.length} calls (${p95}ms) \u003c ${maxMs}ms`, () =\u003e pm.expect(p95).to.be.below(maxMs));",
-                                                                                    "    pm.test(`every call \u003c ${maxMs}ms`, () =\u003e pm.expect(Math.max(...times)).to.be.below(maxMs));",
-                                                                                    "    return;",
-                                                                                    "  }",
-                                                                                    "  const start = Date.now();",
-                                                                                    "  pm.sendRequest(req, (err, res) =\u003e {",
-                                                                                    "    times.push(res \u0026\u0026 res.responseTime ? res.responseTime : Date.now() - start);",
-                                                                                    "    next(remaining - 1);",
-                                                                                    "  });",
-                                                                                    "}",
-                                                                                    "next(9);"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}{{submitPath}}",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}{{submitPath}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "API-08 Error response shape matches contract",
-                                      "description":  "Error responses should be JSON with a machine-readable message so the front-end can map field errors.",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "prerequest",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.variables.set(\u0027body\u0027, qa.buildBody({ overrides: { Email: \u0027foo@\u0027 } }));"
-                                                                                ]
-                                                                   }
-                                                    },
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Content-Type is JSON\u0027, () =\u003e pm.expect(pm.response.headers.get(\u0027Content-Type\u0027) || \u0027\u0027).to.include(\u0027application/json\u0027));",
-                                                                                    "pm.test(\u0027body is valid JSON with statusCode/message\u0027, () =\u003e {",
-                                                                                    "  const json = pm.response.json();",
-                                                                                    "  pm.expect(json).to.be.an(\u0027object\u0027);",
-                                                                                    "  pm.expect(json).to.have.property(\u0027statusCode\u0027).that.is.a(\u0027number\u0027);",
-                                                                                    "  pm.expect(json).to.have.property(\u0027message\u0027).that.is.a(\u0027string\u0027);",
-                                                                                    "});"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/x-www-form-urlencoded"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Origin",
-                                                                         "value":  "{{baseUrl}}"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Referer",
-                                                                         "value":  "{{baseUrl}}/inquire/"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{{body}}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}{{submitPath}}",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}{{submitPath}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "API-11 validate-email contract (valid/invalid)",
-                                      "description":  "Companion endpoint used by the Email field. Never creates a lead.",
-                                      "event":  [
-                                                    {
-                                                        "listen":  "test",
-                                                        "script":  {
-                                                                       "type":  "text/javascript",
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027status is 200\u0027, () =\u003e pm.response.to.have.status(200));",
-                                                                                    "pm.test(\u0027shape is {valid: boolean}\u0027, () =\u003e {",
-                                                                                    "  const json = pm.response.json();",
-                                                                                    "  pm.expect(Object.keys(json)).to.eql([\u0027valid\u0027]);",
-                                                                                    "  pm.expect(json.valid).to.be.a(\u0027boolean\u0027);",
-                                                                                    "});",
-                                                                                    "pm.test(\u0027malformed email is reported invalid\u0027, () =\u003e pm.expect(pm.response.json().valid).to.equal(false));"
-                                                                                ]
-                                                                   }
-                                                    }
-                                                ],
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "text/plain;charset=UTF-8"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\"email\":\"foo@\"}"
-                                                               },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}/validate-email/",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}/validate-email/"
-                                                                           ]
-                                                              }
-                                                  }
-                                  }
-                              ]
-                 }
-             ]
+{
+  "info": {
+    "_postman_id": "6b6f0c3e-2f8a-4b8e-9b3e-6a1f2d3c4e5f",
+    "name": "Exclusive Resorts – Inquiry form API",
+    "description": "API checks for the inquiry form backend (`POST {{baseUrl}}/submit-form/`).\n\nContract observed from the front-end: header `Content-Type: application/x-www-form-urlencoded`, body JSON `{\"values\": \"<url-encoded fields>\", \"form\": \"SHORT_FORM\"}`; success = 200 `{\"data\": {\"id\": <pardotId>}}`.\n\nSafety: requests that could create a real CRM lead (valid email) are skipped unless the environment variable `allowLiveLead` is `true`. Switch staging/production by changing `baseUrl` only.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Shared helpers (assigned without let/const so request-level scripts can use them).",
+          "qa = {",
+          "  validFields() {",
+          "    const base = pm.environment.get('baseUrl');",
+          "    return {",
+          "      Email: `${pm.environment.get('emailUser')}+api-${Date.now()}@${pm.environment.get('emailDomain')}`,",
+          "      Phone: '+1 202 555 0143',",
+          "      FirstName: 'QA Candidate',",
+          "      LastName: pm.environment.get('candidateName') || 'Candidate',",
+          "      ZIP: '80202',",
+          "      termsAgreement: 'true',",
+          "      FBID: '', GCLID: '', msclkid: '', C_SFDCLastCampaignID: '',",
+          "      C_Page_URL: `${base}/inquire/`,",
+          "      smsOptIn: '', preferredTime: '', preferredDays: '',",
+          "      preferredContactType: 'Email',",
+          "      Braze_Campaign_ID: '', Referrer_URL: ''",
+          "    };",
+          "  },",
+          "  // URLSearchParams is not guaranteed in the Postman sandbox, so encode manually (form encoding: space -> '+').",
+          "  encode(fields) {",
+          "    return Object.entries(fields)",
+          "      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v).replace(/%20/g, '+')}`)",
+          "      .join('&');",
+          "  },",
+          "  buildBody({ overrides = {}, omit = [] } = {}) {",
+          "    const fields = Object.assign(qa.validFields(), overrides);",
+          "    omit.forEach((k) => delete fields[k]);",
+          "    pm.variables.set('sentEmail', fields.Email || '');",
+          "    return JSON.stringify({ values: qa.encode(fields), form: pm.environment.get('formName') });",
+          "  },",
+          "  /**",
+          "   * Requests carrying a syntactically valid email may create a real lead. Two-key opt-in:",
+          "   *  - liveLeadUrl (environment) defaults to an unroutable host, so nothing can leave the machine;",
+          "   *  - allowLiveLead must be \"true\" for the assertions to run.",
+          "   * Newman resolves the URL before pre-request scripts run, so the URL itself is the hard gate.",
+          "   */",
+          "  requireLiveLeadPermission() {",
+          "    const allowed = String(pm.environment.get('allowLiveLead')) === 'true';",
+          "    const url = String(pm.environment.get('liveLeadUrl') || '');",
+          "    if (allowed && !/gated\\.invalid/.test(url)) return true;",
+          "    console.warn(`SKIPPED ${pm.info.requestName}: may create a real CRM lead (set allowLiveLead=true and liveLeadUrl)`);",
+          "    pm.variables.set('skipped', true);",
+          "    pm.variables.set('body', '{}');",
+          "    if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+          "    return false;",
+          "  },",
+          "  /** Use at the top of a test script: returns true when the request was gated off. */",
+          "  skippedTests() {",
+          "    if (!pm.variables.get('skipped')) return false;",
+          "    pm.test.skip(`${pm.info.requestName} (gated by allowLiveLead)`, () => {});",
+          "    return true;",
+          "  }",
+          "};"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.variables.get('skipped')) return;",
+          "const maxMs = Number(pm.environment.get('maxResponseMs') || 2000);",
+          "pm.test('[global] not blocked by CloudFront WAF (see docs/api-findings.md)', () => {",
+          "  const blocked = pm.response.code === 403 && /cloudfront/i.test(pm.response.text());",
+          "  pm.expect(blocked, 'CloudFront returned 403 \"Request blocked\" for this client').to.equal(false);",
+          "});",
+          "pm.test(`[global] response time < ${maxMs}ms`, () => pm.expect(pm.response.responseTime).to.be.below(maxMs));",
+          "pm.test('[global] no server internals leaked', () => {",
+          "  const body = pm.response.text();",
+          "  pm.expect(body).to.not.match(/stack|Exception|at \\/|SQL|syntax error|ORA-|SQLSTATE|node_modules/i);",
+          "});",
+          "pm.test('[global] never a 5xx for client input', () => pm.expect(pm.response.code).to.be.below(500));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Baseline",
+      "description": "Happy path. Creates a REAL lead: gated by allowLiveLead.",
+      "item": [
+        {
+          "name": "API-01 POST all valid fields",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (qa.skippedTests()) return;",
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JSON response', () => pm.response.to.be.json);",
+                  "pm.test('success payload has data.id', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.nested.property('data.id');",
+                  "  pm.expect(String(json.data.id)).to.match(/^\\d+$/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{liveLeadUrl}}",
+              "host": [
+                "{{liveLeadUrl}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative",
+      "description": "Validation must be enforced server-side. Requests without a valid email cannot create a lead and run by default.",
+      "item": [
+        {
+          "name": "API-02 POST missing required field (Email)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('body', qa.buildBody({ omit: ['Email'] }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('field-level error mentions Email', () => pm.expect(pm.response.text()).to.match(/email/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{submitPath}}",
+              "host": [
+                "{{baseUrl}}{{submitPath}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-03 POST malformed email",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('body', qa.buildBody({ overrides: { Email: 'foo@' } }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('validation error mentions Email', () => pm.expect(pm.response.text()).to.match(/email/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{submitPath}}",
+              "host": [
+                "{{baseUrl}}{{submitPath}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-04 POST without consent flag",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody({ omit: ['termsAgreement'] }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (qa.skippedTests()) return;",
+                  "pm.test('status is 4xx (server-side consent enforcement)', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('error mentions consent/terms', () => pm.expect(pm.response.text()).to.match(/terms|consent|agreement/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{liveLeadUrl}}",
+              "host": [
+                "{{liveLeadUrl}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-05 POST SQL-injection payload in name",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody({ overrides: { FirstName: \"Robert'); DROP TABLE leads;--\", LastName: \"' OR '1'='1\" } }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (qa.skippedTests()) return;",
+                  "pm.test('handled without server error', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 422]));",
+                  "pm.test('no database error leaked', () => pm.expect(pm.response.text()).to.not.match(/SQL|syntax|ORA-|SQLSTATE|mysql|postgres/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{liveLeadUrl}}",
+              "host": [
+                "{{liveLeadUrl}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-09 POST empty JSON body",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('body', '{}');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{submitPath}}",
+              "host": [
+                "{{baseUrl}}{{submitPath}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-10 POST oversized name (5000 chars, invalid email)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('body', qa.buildBody({ overrides: { Email: 'not-an-email', FirstName: 'A'.repeat(5000) } }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected with 4xx (400/413/422)', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{submitPath}}",
+              "host": [
+                "{{baseUrl}}{{submitPath}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Method",
+      "item": [
+        {
+          "name": "API-06 GET on the submit endpoint",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 405 Method Not Allowed', () => pm.response.to.have.status(405));",
+                  "pm.test('Allow header advertises POST', () => pm.expect(pm.response.headers.get('Allow') || '').to.match(/POST/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{submitPath}}",
+              "host": [
+                "{{baseUrl}}{{submitPath}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Contract",
+      "item": [
+        {
+          "name": "API-07 Response time p95 over 10 calls",
+          "description": "Measured on a request that cannot create a lead (missing Email), so the check is repeatable in CI. Trade-off: it times the rejection path, not the full Pardot round-trip.",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('body', qa.buildBody({ omit: ['Email'] }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const maxMs = Number(pm.environment.get('maxResponseMs') || 2000);",
+                  "const times = [pm.response.responseTime];",
+                  "const req = {",
+                  "  url: pm.request.url.toString(),",
+                  "  method: 'POST',",
+                  "  header: pm.request.headers.toObject(),",
+                  "  body: { mode: 'raw', raw: pm.variables.get('body') }",
+                  "};",
+                  "function next(remaining) {",
+                  "  if (remaining === 0) {",
+                  "    const sorted = times.slice().sort((a, b) => a - b);",
+                  "    const p95 = sorted[Math.ceil(0.95 * sorted.length) - 1];",
+                  "    console.log(`API-07 samples(ms)=${JSON.stringify(times)} p95=${p95}`);",
+                  "    pm.test(`p95 over ${times.length} calls (${p95}ms) < ${maxMs}ms`, () => pm.expect(p95).to.be.below(maxMs));",
+                  "    pm.test(`every call < ${maxMs}ms`, () => pm.expect(Math.max(...times)).to.be.below(maxMs));",
+                  "    return;",
+                  "  }",
+                  "  const start = Date.now();",
+                  "  pm.sendRequest(req, (err, res) => {",
+                  "    times.push(res && res.responseTime ? res.responseTime : Date.now() - start);",
+                  "    next(remaining - 1);",
+                  "  });",
+                  "}",
+                  "next(9);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{submitPath}}",
+              "host": [
+                "{{baseUrl}}{{submitPath}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-08 Error response shape matches contract",
+          "description": "Error responses should be JSON with a machine-readable message so the front-end can map field errors.",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('body', qa.buildBody({ overrides: { Email: 'foo@' } }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json'));",
+                  "pm.test('body is valid JSON with statusCode/message', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.be.an('object');",
+                  "  pm.expect(json).to.have.property('statusCode').that.is.a('number');",
+                  "  pm.expect(json).to.have.property('message').that.is.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Referer",
+                "value": "{{baseUrl}}/inquire/"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{body}}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{submitPath}}",
+              "host": [
+                "{{baseUrl}}{{submitPath}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-11 validate-email contract (valid/invalid)",
+          "description": "Companion endpoint used by the Email field. Never creates a lead.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('shape is {valid: boolean}', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(Object.keys(json)).to.eql(['valid']);",
+                  "  pm.expect(json.valid).to.be.a('boolean');",
+                  "});",
+                  "pm.test('malformed email is reported invalid', () => pm.expect(pm.response.json().valid).to.equal(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"foo@\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/validate-email/",
+              "host": [
+                "{{baseUrl}}/validate-email/"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -30,7 +30,9 @@ Expected success (from the front-end code): `200 {"data":{"id":<pardotId>}}`. Th
 | same + `Origin`/`Referer` headers | `POST` valid shape, **no Email** | **400** | Empty body (no field-level error). |
 | same | `POST /validate-email/` `{"email":"foo@"}` | **200** | `{"valid":false}` ✔ |
 
-Only requests that **cannot create a lead** (no valid email) were sent. API-01, API-04 and API-05 are gated by `allowLiveLead=false`; with the gate closed, Newman sends nothing for them.
+Only requests that **cannot create a lead** (no valid email) were sent. API-01, API-04 and API-05 are behind a two-key gate: they target `liveLeadUrl` (default `http://gated.invalid/`, unroutable) and their assertions only run with `allowLiveLead=true`.
+
+> Transparency note: in two early Newman runs, before the gate was hardened, these three requests reached `/submit-form/`. CloudFront rejected all of them with 403, so no lead was created.
 
 ## 3. Conclusions
 

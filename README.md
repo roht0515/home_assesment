@@ -71,7 +71,7 @@ npx newman run postman/collection.json -e postman/environment.json
 npm run api:test        # same, plus HTML report at newman/report.html
 ```
 - **Switch staging/production** by changing a single variable, `baseUrl`. `postman/environment.production.json` is a placeholder; don't run it without written approval.
-- `allowLiveLead=false` (default): API-01 (happy path), API-04 (no consent) and API-05 (SQLi with a valid email) skip themselves and send nothing, because they could create a real CRM lead.
+- **Live-lead gate (two keys):** API-01 (happy path), API-04 (no consent) and API-05 (SQLi with a valid email) could create a real CRM lead. They are sent to `liveLeadUrl`, which defaults to the unroutable `http://gated.invalid/` (shown as `[errored]`; nothing leaves the machine), and their assertions are skipped unless `allowLiveLead=true`. See [docs/SETUP.md §8.3](docs/SETUP.md#83-live-lead-gate-two-key-opt-in).
 - Today the collection fails against staging: the WAF answers 403 to `PostmanRuntime`. A dedicated global assertion reports this. What I observed with other clients, and what I'd ask for, is in [docs/api-findings.md](docs/api-findings.md).
 
 ## CI (GitHub Actions)
