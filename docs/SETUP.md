@@ -74,7 +74,7 @@ Copy-Item .env.example .env      # bash: cp .env.example .env
 | Variable | Default | Purpose |
 |---|---|---|
 | `BASE_URL` | `https://public-site.stage.exclusiveresorts.com` | Target environment. **Keep it on staging.** |
-| `CANDIDATE_NAME` | `Candidate` | Last name used in generated test leads |
+| `CANDIDATE_NAME` | `Rodrigo Huanca` | Tester name. Leads are named **`QA Candidate – Rodrigo Huanca`** (First = `QA Candidate – Rodrigo`, Last = `Huanca`) |
 | `CANDIDATE_DOMAIN` | `example.com` | Domain of generated test emails (`qa.candidate+pw-<timestamp>@<domain>`) |
 | `ALLOW_LIVE_SUBMIT` | `false` | Safety switch. When `false`, any un-stubbed request to the lead endpoints is aborted and the test fails. **Never set it to `true` in CI.** |
 | `RUN_CHROMIUM` | not set | Set to `true` to enable the Chromium project (section 6.3) |

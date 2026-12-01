@@ -15,23 +15,29 @@ export interface Lead {
   smsOptIn: boolean;
 }
 
-const candidate = process.env.CANDIDATE_NAME ?? 'Candidate';
+const candidateName = (process.env.CANDIDATE_NAME ?? 'Rodrigo Huanca').trim();
 const domain = process.env.CANDIDATE_DOMAIN ?? 'example.com';
+
+/**
+ * Responsible-tester identity required by the brief: "QA Candidate – <your name>".
+ * The form splits Name into First/Last, so "QA Candidate – Rodrigo Huanca" is sent as
+ * First = "QA Candidate – Rodrigo", Last = "Huanca" (the en dash is accepted by the Name rule).
+ */
+const nameParts = candidateName.split(/\s+/);
+export const CANDIDATE_LAST_NAME = nameParts.length > 1 ? nameParts.pop()! : 'Candidate';
+export const CANDIDATE_FIRST_NAME = `QA Candidate – ${nameParts.join(' ')}`.trim();
+export const CANDIDATE_FULL_NAME = `QA Candidate – ${candidateName}`;
 
 /** Unique, clearly-fake but recognizable email (plus-addressing keeps it traceable). */
 export function uniqueEmail(tag = 'pw'): string {
   return `qa.candidate+${tag}-${Date.now()}-${Math.floor(Math.random() * 1e4)}@${domain}`;
 }
 
-/**
- * A lead that passes every client-side rule.
- * Note: the brief suggests 'QA Candidate – <name>' but the Name field rejects many symbols,
- * so first/last are kept to plain letters.
- */
+/** A lead that passes every client-side rule. */
 export function buildValidLead(overrides: Partial<Lead> = {}): Lead {
   return {
-    firstName: 'QA Candidate',
-    lastName: candidate,
+    firstName: CANDIDATE_FIRST_NAME,
+    lastName: CANDIDATE_LAST_NAME,
     email: uniqueEmail(),
     postalCode: '80202',
     phone: '3035550100',

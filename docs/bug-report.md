@@ -7,7 +7,7 @@
 | **Browsers** | Playwright WebKit 27.2 (Safari engine) desktop 1366×900 and 375×667; Chromium blocked (see BLOCKER-01) |
 | **OS** | Windows 11 |
 | **Method** | ~60 min of exploratory testing driven by Playwright scripts plus DevTools-style network and accessibility-tree inspection. **No real leads were created**: the submit endpoint was always stubbed, and any request carrying test PII to third parties was intercepted and aborted. |
-| **Test data** | `QA Candidate` / `Candidate`, `qa.candidate+<tag>@…`, phone `+1 202 555 0143` |
+| **Test data** | Exploration: `QA Candidate` / `Candidate`. Automated suite: **`QA Candidate – Rodrigo Huanca`**. Emails `qa.candidate+<tag>@…`, phone `+1 202 555 0143` / `+1 303 555 0100` |
 
 ## Executive summary
 

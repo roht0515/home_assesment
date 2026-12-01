@@ -32,7 +32,7 @@ permissions:
 env:
   # Staging only. Automated runs never target production.
   BASE_URL: ${{ vars.BASE_URL || 'https://public-site.stage.exclusiveresorts.com' }}
-  CANDIDATE_NAME: ${{ vars.CANDIDATE_NAME || 'Candidate' }}
+  CANDIDATE_NAME: ${{ vars.CANDIDATE_NAME || 'Rodrigo Huanca' }}
   CANDIDATE_DOMAIN: ${{ vars.CANDIDATE_DOMAIN || 'example.com' }}
   ALLOW_LIVE_SUBMIT: 'false'
 

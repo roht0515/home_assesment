@@ -340,7 +340,7 @@ Reglas de código:
 | `baseUrl` | `https://public-site.stage.exclusiveresorts.com` ← **la única que se cambia para prod** |
 | `submitPath` | `/submit-form/` |
 | `formName` | `Short Form` |
-| `candidateName` | `<CANDIDATE_NAME>` |
+| `candidateName` | `Rodrigo Huanca` |
 | `emailUser` / `emailDomain` | `qa.candidate` / `<CANDIDATE_DOMAIN>` |
 | `maxResponseMs` | `2000` |
 | `allowLiveLead` | `false` (si `false`, API-01 se salta con `pm.execution.skipRequest()`) |

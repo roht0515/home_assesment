@@ -51,7 +51,7 @@ Verify that the public membership-inquiry form on **staging** (`https://public-s
 ## 5. Environments and test data
 
 - Staging only (`BASE_URL`). The production URL exists solely as a Postman environment placeholder.
-- Synthetic, recognisable data: `QA Candidate` / `<CANDIDATE_NAME>`, `qa.candidate+<tag>-<timestamp>@<domain>`, phone `+1 303 555 0100`, ZIP `80202`.
+- Synthetic, recognisable data as the brief requests: name **`QA Candidate – Rodrigo Huanca`** (First `QA Candidate – Rodrigo` / Last `Huanca`), `qa.candidate+<tag>-<timestamp>@<domain>`, phone `+1 303 555 0100`, ZIP `80202`.
 - Geolocation pinned to **US** in UI tests (the rules differ by country, see BUG-08).
 
 ## 6. Entry and exit criteria
