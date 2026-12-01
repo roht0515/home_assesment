@@ -1,0 +1,15 @@
+{
+  "id": "0f6f8a52-3c1b-4f7e-9a0e-5b9d2a7c1e11",
+  "name": "Exclusive Resorts – STAGING",
+  "values": [
+    { "key": "baseUrl", "value": "https://public-site.stage.exclusiveresorts.com", "type": "default", "enabled": true },
+    { "key": "submitPath", "value": "/submit-form/", "type": "default", "enabled": true },
+    { "key": "formName", "value": "SHORT_FORM", "type": "default", "enabled": true },
+    { "key": "candidateName", "value": "<CANDIDATE_NAME>", "type": "default", "enabled": true },
+    { "key": "emailUser", "value": "qa.candidate", "type": "default", "enabled": true },
+    { "key": "emailDomain", "value": "<YOUR_DOMAIN>", "type": "default", "enabled": true },
+    { "key": "maxResponseMs", "value": "2000", "type": "default", "enabled": true },
+    { "key": "allowLiveLead", "value": "false", "type": "default", "enabled": true }
+  ],
+  "_postman_variable_scope": "environment"
+}
