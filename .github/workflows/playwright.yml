@@ -134,7 +134,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # allowLiveLead stays false: requests that could create a real lead skip themselves.
+      # allowLiveLead stays false: every request with a lead-like body skips itself (assumed lead-creating, see collection description).
       - run: npm run api:test
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

@@ -43,7 +43,7 @@
 |---|---|---|---|
 | R0 | Headless Chromium load | 403 CloudFront "Request blocked"; plain HTTP client gets 200; WebKit gets 200 | BLOCKER-01, switched to WebKit |
 | R1 | Accessibility tree, labels, IDs | Last name has no label, Phone title is a div, honeypot in the a11y tree, duplicate IDs; console hydration mismatch | BUG-04, BUG-07 |
-| R2 | Empty submit | Required errors on 4 fields plus contact method; focus stays on BODY; banner rendered twice | BUG-05, BUG-11 |
+| R2 | Empty submit | Required errors on 4 fields plus contact method; focus stays on BODY; banner shown (first counted as two nodes; a recount on 2026-12-04 found one, see BUG-11) | BUG-05, BUG-11 |
 | R2 | Typed `abcd303` into Phone | Letters dropped (`303`) | ✔ |
 | R2 | Pasted `abcd` into Phone | Field ends empty → "This field is required" | ✔ |
 | R2 | Valid lead with `example.com` | `/validate-email/` → `valid:false` → "Email is not valid." | contract learned |

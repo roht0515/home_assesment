@@ -12,6 +12,15 @@ test.describe('Inquiry form – compliance & security', () => {
       await inquiryPage.expectSubmissionBlocked();
       await expect(inquiryPage.consent).not.toBeChecked();
       expect(submitStub.count()).toBe(0);
+
+      // The block is caused by consent specifically: its wrapper is the invalid one...
+      await expect(inquiryPage.consentWrapper()).toHaveAttribute('data-invalid', 'true');
+      // ...and every other required field passed validation.
+      for (const field of ['Name*', 'Last', 'Email*', 'Postal Code*']) {
+        await expect(inquiryPage.fieldWrapper(field)).not.toHaveAttribute('data-invalid');
+      }
+      await expect(inquiryPage.form.getByText('Please select your preferred contact method')).toBeHidden();
+      await expect(inquiryPage.phone.error).toBeHidden();
     },
   );
 
@@ -21,7 +30,8 @@ test.describe('Inquiry form – compliance & security', () => {
       tag: ['@regression', '@negative'],
       annotation: {
         type: 'issue',
-        description: 'BUG-05: only a generic banner is shown; nothing points to the consent box',
+        description:
+          'BUG-05: no field-level error message for missing consent; the only cue at the checkbox is its label turning red (colour only, WCAG 1.4.1)',
       },
     },
     async ({ inquiryPage }) => {
@@ -49,9 +59,9 @@ test.describe('Inquiry form – compliance & security', () => {
         // Client-side rule rejects markup characters...
         await expect(inquiryPage.errorFor('Name*')).toHaveText('Name* is not an allowed value.');
         expect(submitStub.count()).toBe(0);
-        // ...the value stays inert text, and nothing was injected into the DOM.
+        // ...and the value stays inert text in the input. (A check for injected <img>/<svg> nodes was
+        // removed: an input's value is never parsed as HTML, so it was true by construction.)
         await expect(inquiryPage.firstName).toHaveValue(payload);
-        await expect(page.locator('img[src="x"], svg[onload]')).toHaveCount(0);
         expect(dialogs).toEqual([]);
       },
     );

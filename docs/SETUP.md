@@ -168,7 +168,7 @@ npx playwright test playwright/tests/inquiry-form.spec.ts:25        # by line
 
 ### 6.6 Known-bug tests
 
-`TC-06b`, `TC-13b` and `TC-13c` cover open bugs (BUG-05, BUG-07, BUG-06) and are marked `test.fail()`. They are reported as **"expected to fail"** and keep the suite green. When a fix ships they start failing, which is the signal to remove the marker.
+`TC-06b`, `TC-13b` and `TC-13c` cover open bugs (BUG-05, BUG-07, BUG-06) and are marked with an unconditional `test.fail()`. They are reported as **"expected to fail"** and keep the suite green. When a fix ships they pass unexpectedly, Playwright reports them as failures, and that is the signal to remove the marker. `TC-13b-guard` has no marker: it fails on any axe violation or any unlabeled control other than the known BUG-07 ones.
 
 ## 7. Reports, traces and debugging
 
@@ -177,7 +177,7 @@ npx playwright test playwright/tests/inquiry-form.spec.ts:25        # by line
 | HTML report | `playwright-report/` | `npm run report` |
 | Screenshots & videos (on failure) | `test-results/<test>/` | open the files or the HTML report |
 | Trace (on first retry, or forced) | `test-results/<test>/trace.zip` | `npx playwright show-trace test-results/<test>/trace.zip` |
-| axe accessibility results | attached to `TC-13b` | HTML report → test → Attachments |
+| axe accessibility results | attached to `TC-13b-guard` (and asserted there: zero violations) | HTML report → test → Attachments |
 | JUnit XML (CI only) | `test-results/junit.xml` | consumed by CI |
 
 Force a trace for any run:
@@ -197,7 +197,7 @@ npm run report
 | One folder only | `npx newman run postman/collection.json -e postman/environment.json --folder Negative` |
 | Verbose request/response output | `npx newman run postman/collection.json -e postman/environment.json --verbose` |
 
-Folders: `Baseline` (API-01), `Negative` (API-02/03/04/05/09/10), `Method` (API-06), `Contract` (API-07/08/11).
+Folders: `Baseline` (API-01), `Negative` (API-02/03/04/05/09/10), `Method` (API-06), `Contract` (API-07/08/11/11b/11c).
 
 ### 8.2 Environments and variables
 
@@ -215,11 +215,13 @@ npx newman run postman/collection.json -e postman/environment.json --env-var "ma
 
 ### 8.3 Live-lead gate (two-key opt-in)
 
-API-01 (happy path), API-04 (no consent) and API-05 (SQL injection with a valid email) could create a **real CRM lead**. They are guarded by two environment variables:
+API-01 (happy path), API-02 (no Email), API-03 (malformed email), API-04 (no consent), API-05 (SQL injection), API-07 (p95, 10 calls), API-08 (proposed error shape) and API-10 (oversized name) all send a lead-like body (name, phone, postal code, consent). They are treated as able to create a **real CRM lead** and are guarded by two environment variables.
+
+> **Assumption, not a verified fact.** The gate assumes that any request with a lead-like body may reach the CRM, even if the email is missing or malformed. I did not verify that the server rejects those requests before forwarding them, so they are gated. Only requests with no lead fields run by default: API-06 (GET), API-09 (`{}`) and API-11/11b/11c (`/validate-email/`).
 
 | Variable | Default | Effect |
 |---|---|---|
-| `liveLeadUrl` | `http://gated.invalid/` | URL these 3 requests are sent to. The default host is unroutable, so **nothing leaves the machine**; Newman shows them as `[errored] ENOTFOUND gated.invalid` and that's expected. |
+| `liveLeadUrl` | `http://gated.invalid/` | URL the gated requests are sent to. The default host is unroutable, so **nothing leaves the machine**; Newman shows them as `[errored] ENOTFOUND gated.invalid` and that's expected. |
 | `allowLiveLead` | `false` | When not `true`, the requests' assertions are skipped (`[skipped] … gated by allowLiveLead`). |
 
 Newman resolves the URL **before** pre-request scripts run, so the URL variable is the hard gate. Enable both keys only against an approved sandbox:

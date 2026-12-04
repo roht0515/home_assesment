@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "6b6f0c3e-2f8a-4b8e-9b3e-6a1f2d3c4e5f",
     "name": "Exclusive Resorts – Inquiry form API",
-    "description": "API checks for the inquiry form backend (`POST {{baseUrl}}/submit-form/`).\n\nContract observed from the front-end: header `Content-Type: application/x-www-form-urlencoded`, body JSON `{\"values\": \"<url-encoded fields>\", \"form\": \"SHORT_FORM\"}`; success = 200 `{\"data\": {\"id\": <pardotId>}}`.\n\nSafety: requests that could create a real CRM lead (valid email) are skipped unless the environment variable `allowLiveLead` is `true`. Switch staging/production by changing `baseUrl` only.",
+    "description": "API checks for the inquiry form backend (`POST {{baseUrl}}/submit-form/`).\n\nContract observed from the front-end: header `Content-Type: application/x-www-form-urlencoded`, body JSON `{\"values\": \"<url-encoded fields>\", \"form\": \"SHORT_FORM\"}`; success = 200 `{\"data\": {\"id\": <pardotId>}}` (taken from the front-end code; the real 200 response is unverified). The error body asserted in API-08 is a proposal, not an observed response.\n\nSafety gate. ASSUMPTION, not verified against the server: a request can create a real CRM lead whenever it carries a lead-like body (name, phone, consent, postal code), even if the email is missing or malformed, because nothing proves the handler rejects it before forwarding it to the CRM. So every request that sends a lead-like body (API-01, 02, 03, 04, 05, 07, 08, 10) is gated: it targets `liveLeadUrl` (default `http://gated.invalid/`, unroutable) and is skipped unless `allowLiveLead` is `true`. Only requests that carry no lead fields run by default: API-06 (GET, no body), API-09 (`{}`) and API-11/11b/11c (`/validate-email/`). Switch staging/production by changing `baseUrl` only.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -43,7 +43,7 @@
           "    return JSON.stringify({ values: qa.encode(fields), form: pm.environment.get('formName') });",
           "  },",
           "  /**",
-          "   * Requests carrying a syntactically valid email may create a real lead. Two-key opt-in:",
+          "   * ASSUMPTION (unverified): any request with a lead-like body may create a real lead, whatever the email. Two-key opt-in:",
           "   *  - liveLeadUrl (environment) defaults to an unroutable host, so nothing can leave the machine;",
           "   *  - allowLiveLead must be \"true\" for the assertions to run.",
           "   * Newman resolves the URL before pre-request scripts run, so the URL itself is the hard gate.",
@@ -73,7 +73,8 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "if (pm.variables.get('skipped')) return;",
+          "// Gated requests target the unroutable liveLeadUrl and never reach a server: no response to check.",
+          "if (pm.variables.get('skipped') || /gated\\.invalid/.test(pm.request.url.toString())) return;",
           "const maxMs = Number(pm.environment.get('maxResponseMs') || 2000);",
           "pm.test('[global] not blocked by CloudFront WAF (see docs/api-findings.md)', () => {",
           "  const blocked = pm.response.code === 403 && /cloudfront/i.test(pm.response.text());",
@@ -82,7 +83,7 @@
           "pm.test(`[global] response time < ${maxMs}ms`, () => pm.expect(pm.response.responseTime).to.be.below(maxMs));",
           "pm.test('[global] no server internals leaked', () => {",
           "  const body = pm.response.text();",
-          "  pm.expect(body).to.not.match(/stack|Exception|at \\/|SQL|syntax error|ORA-|SQLSTATE|node_modules/i);",
+          "  pm.expect(body).to.not.match(/stack|Exception|SyntaxError|TypeError|ReferenceError|at \\/|SQL|syntax error|ORA-|SQLSTATE|node_modules/i);",
           "});",
           "pm.test('[global] never a 5xx for client input', () => pm.expect(pm.response.code).to.be.below(500));"
         ]
@@ -156,7 +157,7 @@
     },
     {
       "name": "Negative",
-      "description": "Validation must be enforced server-side. Requests without a valid email cannot create a lead and run by default.",
+      "description": "Validation must be enforced server-side. Every request here except API-09 carries a lead-like body, so it is gated like API-01: we have not verified that the server stops a request without a valid email before it reaches the CRM.",
       "item": [
         {
           "name": "API-02 POST missing required field (Email)",
@@ -166,7 +167,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.variables.set('body', qa.buildBody({ omit: ['Email'] }));"
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody({ omit: ['Email'] }));"
                 ]
               }
             },
@@ -175,6 +177,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (qa.skippedTests()) return;",
                   "pm.test('status is 4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));",
                   "pm.test('field-level error mentions Email', () => pm.expect(pm.response.text()).to.match(/email/i));"
                 ]
@@ -202,9 +205,9 @@
               "raw": "{{body}}"
             },
             "url": {
-              "raw": "{{baseUrl}}{{submitPath}}",
+              "raw": "{{liveLeadUrl}}",
               "host": [
-                "{{baseUrl}}{{submitPath}}"
+                "{{liveLeadUrl}}"
               ]
             }
           }
@@ -217,7 +220,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.variables.set('body', qa.buildBody({ overrides: { Email: 'foo@' } }));"
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody({ overrides: { Email: 'foo@' } }));"
                 ]
               }
             },
@@ -226,6 +230,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (qa.skippedTests()) return;",
                   "pm.test('status is 4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));",
                   "pm.test('validation error mentions Email', () => pm.expect(pm.response.text()).to.match(/email/i));"
                 ]
@@ -253,9 +258,9 @@
               "raw": "{{body}}"
             },
             "url": {
-              "raw": "{{baseUrl}}{{submitPath}}",
+              "raw": "{{liveLeadUrl}}",
               "host": [
-                "{{baseUrl}}{{submitPath}}"
+                "{{liveLeadUrl}}"
               ]
             }
           }
@@ -424,7 +429,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.variables.set('body', qa.buildBody({ overrides: { Email: 'not-an-email', FirstName: 'A'.repeat(5000) } }));"
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody({ overrides: { Email: 'not-an-email', FirstName: 'A'.repeat(5000) } }));"
                 ]
               }
             },
@@ -433,6 +439,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (qa.skippedTests()) return;",
                   "pm.test('rejected with 4xx (400/413/422)', () => pm.expect(pm.response.code).to.be.within(400, 499));"
                 ]
               }
@@ -459,9 +466,9 @@
               "raw": "{{body}}"
             },
             "url": {
-              "raw": "{{baseUrl}}{{submitPath}}",
+              "raw": "{{liveLeadUrl}}",
               "host": [
-                "{{baseUrl}}{{submitPath}}"
+                "{{liveLeadUrl}}"
               ]
             }
           }
@@ -508,14 +515,15 @@
       "item": [
         {
           "name": "API-07 Response time p95 over 10 calls",
-          "description": "Measured on a request that cannot create a lead (missing Email), so the check is repeatable in CI. Trade-off: it times the rejection path, not the full Pardot round-trip.",
+          "description": "Ten calls with a lead-like body without Email. Gated like API-01: that this body cannot create a lead is an assumption about server behaviour, and this request repeats it ten times. Run only against an approved sandbox. Trade-off: if the handler rejects early, it times the rejection path, not the full Pardot round-trip.",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.variables.set('body', qa.buildBody({ omit: ['Email'] }));"
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody({ omit: ['Email'] }));"
                 ]
               }
             },
@@ -524,6 +532,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (qa.skippedTests()) return;",
                   "const maxMs = Number(pm.environment.get('maxResponseMs') || 2000);",
                   "const times = [pm.response.responseTime];",
                   "const req = {",
@@ -573,23 +582,24 @@
               "raw": "{{body}}"
             },
             "url": {
-              "raw": "{{baseUrl}}{{submitPath}}",
+              "raw": "{{liveLeadUrl}}",
               "host": [
-                "{{baseUrl}}{{submitPath}}"
+                "{{liveLeadUrl}}"
               ]
             }
           }
         },
         {
-          "name": "API-08 Error response shape matches contract",
-          "description": "Error responses should be JSON with a machine-readable message so the front-end can map field errors.",
+          "name": "API-08 Error response shape (PROPOSED contract, not observed)",
+          "description": "PROPOSED, NOT OBSERVED. No real error response with this shape was ever seen: the only error observed for a missing Email was a 400 whose body was recorded as empty (unverified due to PowerShell Invoke-WebRequest error handling; see docs/api-findings.md). `{statusCode, message}` is the shape we propose so the front-end can map field errors. These assertions document the proposal and are expected to fail until a contract is agreed. Sends a malformed email (`foo@`); runs only through the gate.",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.variables.set('body', qa.buildBody({ overrides: { Email: 'foo@' } }));"
+                  "pm.variables.unset('skipped');",
+                  "if (qa.requireLiveLeadPermission()) pm.variables.set('body', qa.buildBody({ overrides: { Email: 'foo@' } }));"
                 ]
               }
             },
@@ -598,8 +608,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json'));",
-                  "pm.test('body is valid JSON with statusCode/message', () => {",
+                  "if (qa.skippedTests()) return;",
+                  "pm.test('[PROPOSED contract] Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json'));",
+                  "pm.test('[PROPOSED contract] body is JSON with statusCode/message', () => {",
                   "  const json = pm.response.json();",
                   "  pm.expect(json).to.be.an('object');",
                   "  pm.expect(json).to.have.property('statusCode').that.is.a('number');",
@@ -630,9 +641,9 @@
               "raw": "{{body}}"
             },
             "url": {
-              "raw": "{{baseUrl}}{{submitPath}}",
+              "raw": "{{liveLeadUrl}}",
               "host": [
-                "{{baseUrl}}{{submitPath}}"
+                "{{liveLeadUrl}}"
               ]
             }
           }
@@ -669,6 +680,67 @@
               "mode": "raw",
               "raw": "{\"email\":\"foo@\"}"
             },
+            "url": {
+              "raw": "{{baseUrl}}/validate-email/",
+              "host": [
+                "{{baseUrl}}/validate-email/"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-11b POST /validate-email/ missing email field (BUG-13)",
+          "description": "Malformed-body check for /validate-email/ (never creates a lead). Today staging returns 200 with a raw JS error: {\"valid\":false,\"error\":\"TypeError: Cannot read properties of undefined (reading 'endsWith')\"} (BUG-13).",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400 or 422 (rejected client input)', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));",
+                  "pm.test('no JS runtime error leaked in response', () => pm.expect(pm.response.text()).to.not.match(/TypeError|SyntaxError|endsWith/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/validate-email/",
+              "host": [
+                "{{baseUrl}}/validate-email/"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-11c GET /validate-email/ (BUG-13)",
+          "description": "Method check for /validate-email/ (never creates a lead). Today staging returns 200 with {\"valid\":false,\"error\":\"SyntaxError: \\\"undefined\\\" is not valid JSON\"} (BUG-13).",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 405 Method Not Allowed', () => pm.response.to.have.status(405));",
+                  "pm.test('no JS runtime error leaked in response', () => pm.expect(pm.response.text()).to.not.match(/SyntaxError|TypeError/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/validate-email/",
               "host": [

@@ -2,7 +2,7 @@
 
 Exploratory testing, test design, Playwright UI automation and Postman API automation for the membership-inquiry form on **staging**: https://public-site.stage.exclusiveresorts.com/inquire/
 
-> **No real leads were created.** Every automated submission is stubbed. A fail-closed network guard aborts any un-stubbed call to the lead endpoints. Postman requests that could create a lead are gated off by default.
+> **No real leads were created.** Every automated submission is stubbed. A fail-closed network guard aborts any un-stubbed call to the lead endpoints. Postman requests that send a lead-like body are gated off by default.
 
 ## Deliverables
 
@@ -16,7 +16,7 @@ Exploratory testing, test design, Playwright UI automation and Postman API autom
 
 ## Bugs found
 
-**12 bugs + 1 test-infrastructure blocker.** Each has steps, expected/actual results, evidence and impact in the full report → **[docs/bug-report.md](docs/bug-report.md)**.
+**13 bugs + 1 test-infrastructure blocker.** Each has steps, expected/actual results, evidence and impact in the full report → **[docs/bug-report.md](docs/bug-report.md)**.
 
 | ID | Severity | Title | Area |
 |---|---|---|---|
@@ -27,11 +27,12 @@ Exploratory testing, test design, Playwright UI automation and Postman API autom
 | BUG-05 | 🟠 Medium | Missing consent shows no field-level error, and focus is not moved to the first error | Compliance UX / A11y |
 | BUG-06 | 🟠 Medium | "Preferred Time/Days" dropdowns can't be used with the keyboard and have no ARIA role | Accessibility |
 | BUG-07 | 🟠 Medium | Last name and Phone have no programmatic label (placeholder only); duplicate IDs in the DOM | Accessibility |
-| BUG-08 | 🟠 Medium | Postal-code rules follow the visitor's IP country, not the address (US visitor can't enter `SW1A 1AA`; others can enter `-`) | Validation |
+| BUG-08 | 🟠 Medium | Postal-code rules follow the phone number's country (defaulted from the visitor's IP), not the address (US phone can't use `SW1A 1AA`; others can enter `-`) | Validation |
 | BUG-09 | 🟠 Medium | `/submit-form/` returns 502 for GET/PUT/malformed bodies instead of 405/4xx | API |
 | BUG-10 | 🟡 Low | Name accepts digits-only and emoji; ZIP accepts `00000` | Data quality |
-| BUG-11 | 🟡 Low | Generic error banner shown inconsistently and rendered twice | UX |
+| BUG-11 | 🟡 Low | Generic error banner shown inconsistently (shown for an empty submit, not for a malformed email) | UX |
 | BUG-12 | 🟡 Low | Radio-button touch targets are 19 px tall at 375 px (WCAG 2.5.8 asks for 24 px) | A11y / Mobile |
+| BUG-13 | 🟡 Low | `/validate-email/` accepts GET and leaks raw JS `SyntaxError`/`TypeError` messages in HTTP 200 responses | API / Security |
 | BLOCKER-01 | ⚪ Info | CloudFront WAF returns 403 to headless Chromium and Postman/Newman (documented, not bypassed) | Test infrastructure |
 
 **Most interesting find: BUG-01.** It means lost or corrupted leads at the top of the funnel. The root cause was proven by delaying the geolocation response, and the test suite itself has to wait for that lookup for the same reason (see `InquiryPage.goto()`).
@@ -67,7 +68,7 @@ cp .env.example .env                           # optional: BASE_URL, CANDIDATE_N
 
 Tags: `@smoke`, `@regression`, `@negative`, `@a11y`, `@mobile` (the 375 px project runs only `@mobile` tests).
 
-Known open bugs are covered by tests marked `test.fail()` with an `issue` annotation (TC-06b, TC-13b, TC-13c). They pass while the bug exists and turn red once it's fixed, which is the signal to drop the marker.
+Known open bugs are covered by tests marked with an unconditional `test.fail()` and an `issue` annotation (TC-06b, TC-13b, TC-13c). While the bug exists the test fails as expected and is reported green. Once the bug is fixed the test passes unexpectedly and Playwright reports it as a failure (red), which is the signal to drop the marker. TC-13b also has a companion guard (TC-13b-guard) without `test.fail()` that goes red on any accessibility regression beyond the known BUG-07 controls.
 
 ### Design decisions
 - **Page Object Model:** `InquiryPage` plus components (`PhoneInput`, `CustomSelect`, `ConsentBanner`). Specs never contain raw selectors.
@@ -89,7 +90,9 @@ npx newman run postman/collection.json -e postman/environment.json
 npm run api:test        # same, plus HTML report at newman/report.html
 ```
 - **Switch staging/production** by changing a single variable, `baseUrl`. `postman/environment.production.json` is a placeholder; don't run it without written approval.
-- **Live-lead gate (two keys):** API-01 (happy path), API-04 (no consent) and API-05 (SQLi with a valid email) could create a real CRM lead. They are sent to `liveLeadUrl`, which defaults to the unroutable `http://gated.invalid/` (shown as `[errored]`; nothing leaves the machine), and their assertions are skipped unless `allowLiveLead=true`. See [docs/SETUP.md §8.3](docs/SETUP.md#83-live-lead-gate-two-key-opt-in).
+- **Live-lead gate (two keys):** every request that sends a lead-like body is gated: API-01 (happy path), API-02 (no Email), API-03 (malformed email), API-04 (no consent), API-05 (SQLi), API-07 (p95, 10 calls), API-08 (proposed error shape) and API-10 (oversized name). They are sent to `liveLeadUrl`, which defaults to the unroutable `http://gated.invalid/` (shown as `[errored]`; nothing leaves the machine), and their assertions are skipped unless `allowLiveLead=true`. Only API-06 (GET), API-09 (`{}`) and API-11/11b/11c (`/validate-email/`) run by default. See [docs/SETUP.md §8.3](docs/SETUP.md#83-live-lead-gate-two-key-opt-in).
+  - **The gate rule is an assumption, not a verified fact:** a request with a name, phone, postal code and consent might be forwarded to the CRM even when the email is missing or malformed. I never verified that the server rejects those early, so they are treated as lead-creating.
+- **API-08 is a proposed contract.** No error response with `{statusCode, message}` was ever observed (the only error I received was a 400 whose body I recorded as empty, which is itself unverified; see [docs/api-findings.md](docs/api-findings.md)). Its assertions are labelled `[PROPOSED contract]`.
 - Today the collection fails against staging: the WAF answers 403 to `PostmanRuntime`. A dedicated global assertion reports this. What I observed with other clients, and what I'd ask for, is in [docs/api-findings.md](docs/api-findings.md).
 
 ## CI (GitHub Actions)
@@ -122,7 +125,7 @@ playwright.config.ts
 - Exploration was scripted (headless WebKit). There was no manual NVDA/VoiceOver session.
 
 ## With another day
-1. Get a WAF allow-list or QA header, then enable Chromium and Firefox and run the API suite, including API-01/04/05 against a sandbox handler.
+1. Get a WAF allow-list or QA header, then enable Chromium and Firefox and run the API suite, including the gated requests (API-01/02/03/04/05/07/08/10) against a sandbox handler.
 2. Add a regression test for BUG-01 (delayed geolocation stub plus typing) once the expected behaviour is agreed.
 3. Contract tests (Zod/OpenAPI) for `/submit-form/` and `/validate-email/`.
 4. Visual regression at 375/768/1366 px and a Lighthouse CI accessibility budget.

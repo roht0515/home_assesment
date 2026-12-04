@@ -137,6 +137,38 @@ export class InquiryPage {
       .filter({ has: this.page.getByRole('checkbox', { name: /I expressly consent/ }) })
       .getByRole('listitem');
 
+  /**
+   * FormKit wrapper of a text field. After a submit attempt FormKit sets `data-invalid="true"` on
+   * the wrapper of every field that fails validation (and `data-complete` on valid ones).
+   */
+  fieldWrapper(accessibleName: string): Locator {
+    return this.form
+      .locator('.formkit-outer')
+      .filter({ has: this.page.getByRole('textbox', { name: accessibleName, exact: true }) });
+  }
+
+  /** FormKit wrapper of the consent checkbox (carries `data-invalid="true"` when consent is missing). */
+  readonly consentWrapper = (): Locator =>
+    this.form
+      .locator('.formkit-outer')
+      .filter({ has: this.page.getByRole('checkbox', { name: /I expressly consent/ }) });
+
+  /**
+   * Names of focusable text/email/tel inputs with no programmatic label (`<label>`, `aria-label`
+   * or `aria-labelledby`). A placeholder does not count as a label, although axe accepts it.
+   * The honeypot (tabindex=-1) is excluded on purpose.
+   */
+  async unlabeledTextControls(): Promise<string[]> {
+    return this.form.evaluate((form) =>
+      [...form.querySelectorAll<HTMLInputElement>('input[type=text], input[type=email], input[type=tel]')]
+        .filter((i) => i.tabIndex !== -1)
+        .filter(
+          (i) => !(i.labels?.length || i.getAttribute('aria-label') || i.getAttribute('aria-labelledby')),
+        )
+        .map((i) => i.name || i.id || i.placeholder),
+    );
+  }
+
   /** On success the page swaps the short form for step 2 (membership profile) on the same URL. */
   async expectSubmissionSucceeded(): Promise<void> {
     await expect(this.stepTwoForm).toBeVisible();

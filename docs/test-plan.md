@@ -46,13 +46,13 @@ Verify that the public membership-inquiry form on **staging** (`https://public-s
 1. **Exploratory testing (60 min)** with network interception and accessibility-tree inspection → `bug-report.md`.
 2. **UI automation (Playwright, TS)** for regression. Page Object Model, user-facing locators, and a **fail-closed network sandbox**: the submit is stubbed and its payload asserted; third parties are blocked; email validation and geolocation are pinned for determinism.
 3. **API automation (Postman/Newman)** for server-side rules the UI can't prove (consent, validation, methods, contract, latency).
-4. **Known bugs are kept visible**: their tests are marked `test.fail()` with an `issue` annotation, so the suite stays green but turns red when a fix lands. That's the cue to remove the marker.
+4. **Known bugs are kept visible**: their tests are marked with an unconditional `test.fail()` and an `issue` annotation. The suite stays green while the bug exists; when a fix lands the test passes unexpectedly and is reported red. That's the cue to remove the marker.
 
 ## 5. Environments and test data
 
 - Staging only (`BASE_URL`). The production URL exists solely as a Postman environment placeholder.
 - Synthetic, recognisable data as the brief requests: name **`QA Candidate – Rodrigo Huanca`** (First `QA Candidate – Rodrigo` / Last `Huanca`), `qa.candidate+<tag>-<timestamp>@<domain>`, phone `+1 303 555 0100`, ZIP `80202`.
-- Geolocation pinned to **US** in UI tests (the rules differ by country, see BUG-08).
+- Geolocation pinned to **US** in UI tests. The phone's default country follows it, and the postal-code rules follow the phone's country (see BUG-08).
 
 ## 6. Entry and exit criteria
 
@@ -70,21 +70,22 @@ Legend: **Auto** = automated test or request ID; *(xfail)* = automated, document
 | TC-03 | Empty submit blocked with per-field errors | Negative | P0 | Click Submit on an empty form | "This field is required." under 4 fields, contact-method error, no request | PW TC-03 |
 | TC-04 | Malformed emails rejected | Validation | P1 | `foo@`, `foo.com`, `foo bar@example.com`, `foo@@example.com` | "Please enter a valid email address.", no request | PW TC-04 ×4 |
 | TC-05 | Phone rejects letters (typed and pasted) | Validation | P1 | Type `abc303def`; paste `abcd` | Letters never kept; required/invalid error; no request | PW TC-05 |
-| TC-06 | Consent unchecked blocks submission | Compliance | P0 | Valid lead without consent | No request, consent still unchecked | PW TC-06 |
+| TC-06 | Consent unchecked blocks submission | Compliance | P0 | Valid lead without consent | No request, consent still unchecked, consent wrapper is the invalid one (`data-invalid="true"`), every other field valid | PW TC-06 |
 | TC-06b | Consent error shown at field level | Compliance UX | P1 | Same as TC-06 | Inline error at the checkbox | PW TC-06b *(xfail, BUG-05)* |
-| TC-07 | XSS payloads in Name never execute | Security | P0 | 3 payloads in First/Last, submit | "Name* is not an allowed value.", no dialog, no injected nodes, no request | PW TC-07 ×3 |
+| TC-07 | XSS payloads in Name never execute | Security | P0 | 3 payloads in First/Last, submit | "Name* is not an allowed value.", value kept as inert text, no dialog, no request | PW TC-07 ×3 |
 | TC-08 | International phone with `+` accepted | Boundary | P2 | `+442079460958` | Shown and sent as `+44 20 7946 0958` | PW TC-08 |
-| TC-09 | Postal code (US visitor): ZIP+4 accepted, non-US rejected | Boundary | P2 | `SW1A 1AA` then `80202-1234` | US-format error, then success with `ZIP=80202-1234` | PW TC-09 (documents BUG-08) |
+| TC-09 | Postal code with a US (+1) phone: ZIP+4 accepted, non-US rejected | Boundary | P2 | `SW1A 1AA` then `80202-1234` (phone `+1 303 555 0100`) | US-format error, then success with `ZIP=80202-1234` | PW TC-09 (documents BUG-08) |
 | TC-10 | Contact-method radios exclusive | UI | P1 | Text → Phone | Only Phone checked | PW TC-10/11 |
 | TC-11 | Dropdowns appear for Phone with only the documented options | UI | P2 | Choose Phone, read options; choose Email | Time: Morning/Afternoon/Evening/I'm Flexible; Days: Monday-Friday/Saturday-Sunday/I'm Flexible; hidden for Email | PW TC-10/11 |
 | TC-12 | SMS opt-in optional | Functional / Compliance | P1 | Valid lead, SMS unchecked | Success, `smsOptIn` empty | PW TC-12 |
 | TC-13 | Keyboard-only completion | Accessibility | P1 | Tab/type/arrows/space/Enter | Logical order, honeypot never focused, Enter submits | PW TC-13 |
-| TC-13b | Every control has a programmatic label | Accessibility | P1 | axe + label audit | No unlabeled inputs | PW TC-13b *(xfail, BUG-07)* |
+| TC-13b | Every control has a programmatic label | Accessibility | P1 | Label audit (placeholder doesn't count) | No unlabeled inputs | PW TC-13b *(xfail, BUG-07)* |
+| TC-13b-guard | No accessibility regressions | Accessibility | P1 | axe (WCAG 2.x A/AA) + label audit | Zero axe violations; no unlabeled input other than the BUG-07 ones (`LastName`, `telephone`) | PW TC-13b-guard |
 | TC-13c | Dropdowns operable by keyboard | Accessibility | P1 | Focus, Enter | List opens | PW TC-13c *(xfail, BUG-06)* |
 | TC-14 | Usable at 375 px | Responsive | P2 | 375×667, complete and submit | No horizontal scroll, Submit reachable, success | PW TC-14 (`@mobile`) |
 | TC-15 | Double-click sends one request | Concurrency | P1 | 2.5 s backend, double-click | "Sending…" disabled, 1 request | PW TC-15 |
 | TC-16 | Honeypot blocks bots | Security | P2 | Fill `#hp-field`, submit | "Form Error 220", no request | PW TC-16 |
-| TC-17 | Server rejects POST without consent | Compliance | P0 | API without `termsAgreement` | 4xx naming consent | API-04 (gated) |
+| TC-17 | Server rejects POST without consent | Compliance | P0 | API without `termsAgreement` | 4xx naming consent | API-04 (gated, like every API request with a lead-like body) |
 | TC-18 | Max-length boundaries | Edge | P2 | Name 51 chars | "must be less than or equal to 50 characters", no request | PW TC-18 |
 
 ## 8. Traceability
@@ -95,6 +96,7 @@ Legend: **Auto** = automated test or request ID; *(xfail)* = automated, document
 | BUG-02 PII to prod FB endpoint | Exploratory; `/fb-events` blocked in every test run |
 | BUG-05 consent error | TC-06b |
 | BUG-06 dropdown keyboard | TC-13c |
-| BUG-07 labels | TC-13b |
+| BUG-07 labels | TC-13b (+ TC-13b-guard for regressions) |
 | BUG-08 postal rules | TC-09 |
 | BUG-09 API 5xx | API-06, API-09, API-08 |
+| BUG-13 `/validate-email/` error leakage | API-11b, API-11c |

@@ -63,9 +63,11 @@ test.describe('Inquiry form – field validation', () => {
   );
 
   test(
-    'TC-09 US visitor: 5-digit and ZIP+4 accepted, non-US format rejected',
+    'TC-09 US (+1) phone: 5-digit and ZIP+4 accepted, non-US format rejected',
     { tag: ['@regression', '@negative'] },
     async ({ inquiryPage, submitStub }) => {
+      // The ZIP rule keys off the phone's country (BUG-08). buildValidLead() uses a +1 number, and
+      // geolocation is pinned to US, so the US rule applies.
       await inquiryPage.fill(buildValidLead({ postalCode: 'SW1A 1AA' }));
       await inquiryPage.submit();
       await expect(inquiryPage.errorFor('Postal Code*')).toHaveText(

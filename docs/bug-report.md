@@ -35,11 +35,12 @@
 | BUG-05 | Missing consent gives no field-level error; focus is not moved to the first error | Medium | Compliance UX / A11y | Confirmed |
 | BUG-06 | "Preferred Time/Days" dropdowns can't be used with the keyboard and have no ARIA role | Medium | A11y | Confirmed |
 | BUG-07 | Last name and Phone have no programmatic label; duplicate IDs in the DOM | Medium | A11y | Confirmed |
-| BUG-08 | Postal-code rules follow the visitor's IP country, not the address | Medium | Validation | Confirmed |
+| BUG-08 | Postal-code rules follow the phone number's country (defaulted from the visitor's IP), not the address | Medium | Validation | Confirmed |
 | BUG-09 | `/submit-form/` returns 502 for GET/PUT/malformed bodies instead of 405/4xx | Medium | API | Confirmed |
 | BUG-10 | Name accepts digits-only and emoji; ZIP accepts `00000` | Low | Data quality | Confirmed |
-| BUG-11 | Generic error banner shown inconsistently and rendered twice in the DOM | Low | UX | Confirmed |
+| BUG-11 | Generic error banner shown inconsistently (not for a malformed email) | Low | UX | Confirmed ("rendered twice" retracted after recount) |
 | BUG-12 | Radio buttons' touch targets are 19 px tall at 375 px (WCAG 2.5.8 asks for 24 px) | Low | A11y / Mobile | Confirmed |
+| BUG-13 | `/validate-email/` accepts GET and leaks raw JS exceptions (`SyntaxError`/`TypeError`) in HTTP 200 responses | Low | API / Security | Confirmed |
 | BLOCKER-01 | CloudFront WAF returns 403 to headless Chromium and to Postman/Newman | Info / Blocker | Test infra | Confirmed |
 
 ---
@@ -54,6 +55,7 @@
 | **Actual** | When the lookup lands, the widget applies the geo country. With the real lookup, the value became **`+591 2 025550143`** (the Bolivian prefix was injected into a US number), flagged "Please enter a valid phone number". With a simulated 3 s lookup delay, the field was **emptied** (`+442079460958` → `""`). Typing after the lookup works correctly (`+44 20 7946 0958`). |
 | **Evidence** | `docs/exploratory-session-notes.md` §4 (runs R3/R6). Reproducible with `page.route('**/ip2c.org/**')` plus a delay. |
 | **Impact** | Phone is required, so the lead is blocked or arrives with a corrupted number. Autofill users and international prospects (a luxury travel audience) are the most exposed. |
+| **Frequency (what decides the real cost)** | Not measured. In my runs from Bolivia the `ip2c.org` lookup landed about 3–4 s after page load; I did not sample how that varies by network or region. Only users who reach the Phone field (or autofill it) inside that window are affected, so the number of lost leads depends on that window and on how fast visitors fill the form. High is justified per affected user; the proportion should be confirmed with RUM data (time from load to the `ip2c.org` response, and time to first input in Phone) before prioritising. |
 | **Suggested fix** | Don't apply the default country once the input is dirty. Treat a leading `+` as authoritative. Consider resolving the country server-side (CloudFront `CloudFront-Viewer-Country` header) instead of a third-party call. |
 
 ## BUG-02 — Staging posts lead PII to the production FB-events endpoint before the lead is submitted
@@ -96,8 +98,8 @@
 |---|---|
 | **Severity** | Medium |
 | **Steps** | 1. Fill in every field correctly but leave "I expressly consent…" unchecked. 2. Click Submit. |
-| **Expected** | An inline error next to the consent checkbox (e.g. "Please accept to continue"), announced to assistive tech, with focus moved to it (WCAG 3.3.1 / 3.3.3). |
-| **Actual** | Only the generic banner at the top ("There was a problem with your submission. Please review the fields below.") appears. Nothing marks the checkbox, and focus stays on `<body>` (same after an empty submit). The user has to guess what is wrong. |
+| **Expected** | An inline error message next to the consent checkbox (e.g. "Please accept to continue"), announced to assistive tech and not relying on colour alone, with focus moved to it (WCAG 3.3.1 / 3.3.3 / 1.4.1). |
+| **Actual** | Only the generic banner at the top ("There was a problem with your submission. Please review the fields below.") appears. No error message is rendered for the checkbox. The only cue at the field is that the consent label turns red after the failed submit, so colour is the only indicator (also a WCAG 1.4.1 *Use of Color* issue). Focus stays on `<body>` (same after an empty submit). Screen-reader users get no field-level feedback, and sighted users have to notice the colour change. |
 | **Evidence** | Run R4 `noConsent`, R2 `emptySubmit` (`focused: BODY`). Automated: `TC-06b` (marked `test.fail()`). |
 | **Impact** | Drop-off on the consent step, which is legally required. Keyboard and screen-reader users get no feedback. |
 
@@ -119,17 +121,18 @@
 | **Steps** | Inspect the accessibility tree or run axe on `#pardot-short-form`. |
 | **Expected** | Each input has an associated `<label>` (or `aria-label(ledby)`), and IDs are unique. |
 | **Actual** | **Last name** is named only by its placeholder "Last". The visible "Name\*" label is tied to First only. **Phone**'s visible title "Phone\*" is a `<div>`; the input has `id=""`, so its name is the placeholder "Enter a phone number", and the helper text is not linked (`aria-describedby` is empty). Duplicate IDs exist across the two forms on the page: `input_0, input_2, input_3, input_6, input_8–16, hp-field`. |
-| **Evidence** | `docs/evidence/aria-snapshot-short-form.yml`; automated `TC-13b` (marked `test.fail()`, attaches the axe report). |
+| **Evidence** | `docs/evidence/aria-snapshot-short-form.yml`; automated `TC-13b` (unconditional `test.fail()`). `TC-13b-guard` attaches the axe report and asserts zero axe violations; axe accepts placeholders as accessible names, so it doesn't flag this bug on its own. |
 
-## BUG-08 — Postal-code rules follow the visitor's IP country, not the address
+## BUG-08 — Postal-code rules follow the phone number's country (defaulted from the visitor's IP), not the address
 
 | Field | Value |
 |---|---|
 | **Severity** | Medium |
-| **Steps** | A) Visitor geolocated in the **US** enters `SW1A 1AA` (London) or `K1A 0B1` (Ottawa). B) Visitor geolocated in **GB/BO** enters `-` or `a`. |
-| **Expected** | Per the spec ("Postal Code — required, US and international"), valid international codes are accepted from any visitor, and junk is rejected for everyone. |
-| **Actual** | A) Rejected: "Format US ZIP Code as '12345' or '12345-6789'." A US-based prospect with an overseas residence can't submit. B) Accepted: any 1–15 characters from `[A-Za-z0-9 -]` passes. |
-| **Evidence** | Run R5 `zip:*`. Automated: `TC-09` documents the US rule. |
+| **Steps** | A) Phone country **US** (`+1`, the default for a US-geolocated visitor) and postal code `SW1A 1AA` (London) or `K1A 0B1` (Ottawa). B) Phone country **GB/BO** (the default for a visitor geolocated there) and postal code `-` or `a`. |
+| **Expected** | Per the spec ("Postal Code — required, US and international"), valid international codes are accepted whatever the phone country, and junk is rejected for everyone. |
+| **Actual** | A) Rejected: "Format US ZIP Code as '12345' or '12345-6789'." A prospect with a US phone and an overseas residence can't submit. B) Accepted: any 1–15 characters from `[A-Za-z0-9 -]` passes. |
+| **Root cause (one step removed from the IP)** | The ZIP rule keys off the **phone number's country**. The IP lookup only sets the phone's default country (or rewrites it, through BUG-01). For a typical visitor who keeps the default, the result is the same as "follows the IP". A visitor who changes the phone country changes the postal rule too. |
+| **Evidence** | Run R5 `zip:*`. Automated: `TC-09` documents the US rule; it passes because its test phone is `+1`. |
 
 ## BUG-09 — `/submit-form/` returns 502 for GET/PUT/malformed bodies instead of 405/4xx
 
@@ -138,7 +141,7 @@
 | **Severity** | Medium |
 | **Steps** | `GET /submit-form/`; `PUT /submit-form/` with `{}`; `POST /submit-form/` with body `{}` (plain HTTP client, no lead possible). |
 | **Expected** | `405 Method Not Allowed` (with an `Allow: POST` header) and `400`/`422` with a JSON error body. |
-| **Actual** | `502` with an empty body (`X-Cache: Error from cloudfront`). With an `Origin` header and a missing Email, the response is `400` with an empty body. |
+| **Actual** | `502` (`X-Cache: Error from cloudfront`). With an `Origin` header and a missing Email, the response is `400`. Both bodies were recorded as empty, though that is unverified because PowerShell `Invoke-WebRequest` throws on 4xx/5xx and the exception response stream was not read (see `docs/api-findings.md` §2). |
 | **Impact** | 5xx responses for client errors trigger false alerts, hide real outages, and give the front-end nothing to map to field errors (see BUG-03). |
 | **Evidence** | `docs/api-findings.md`. |
 
@@ -151,14 +154,15 @@
 | **Expected** | Names require at least one letter; obviously invalid ZIPs are rejected. |
 | **Actual** | Accepted and sent to the CRM (stubbed). International letters (`Zoë`, `Ñuñez`, `李小龙`) are correctly accepted. |
 
-## BUG-11 — Generic error banner shown inconsistently and rendered twice in the DOM
+## BUG-11 — Generic error banner shown inconsistently
 
 | Field | Value |
 |---|---|
 | **Severity** | Low |
 | **Steps** | 1. Click Submit on the empty form. 2. Reload, then enter `foo@` as the email and submit. |
-| **Expected** | The same summary pattern each time, rendered once. |
-| **Actual** | Step 1 shows the banner (two identical visible nodes). Step 2 shows only the inline error and no banner. |
+| **Expected** | The same summary pattern each time. |
+| **Actual** | Step 1 shows the banner. Step 2 shows only the inline error and no banner. |
+| **Correction (2026-12-04)** | The original report said the banner was "rendered twice". A recount after an empty submit (WebKit, staging) found **one** banner: `getByText(/There was a problem with your submission/)` matched 1 element (1 visible), at form and page level, and a DOM walk for the innermost elements containing the text found a single `li.formkit-message` inside `#pardot-short-form`. The earlier count of two most likely matched both a container and the message inside it. The "rendered twice" part is withdrawn. |
 
 ## BUG-12 — Radio buttons' touch targets are 19 px tall at 375 px (WCAG 2.5.8 asks for 24 px)
 
@@ -168,6 +172,18 @@
 | **Steps** | Viewport 375×667. Measure the clickable labels for Phone, Text and Email. |
 | **Expected** | ≥ 24×24 CSS px target size (WCAG 2.2 AA 2.5.8). |
 | **Actual** | 72×19, 59×19 and 66×19 px. No horizontal overflow at 375 px (good). |
+
+## BUG-13 — `/validate-email/` accepts GET and leaks raw JS exceptions in HTTP 200 responses
+
+| Field | Value |
+|---|---|
+| **Severity** | Low |
+| **Steps** | From staging `/inquire/` in WebKit, send `fetch` requests to `/validate-email/`: (1) `GET /validate-email/`; (2) `POST` `{}` (`Content-Type: text/plain;charset=UTF-8`); (3) `POST` `not-json` (`Content-Type: text/plain;charset=UTF-8`). |
+| **Expected** | `405 Method Not Allowed` for `GET`; `400 Bad Request` for a missing `email` field or invalid JSON, with a generic error message and no raw runtime exceptions. |
+| **Actual** | All three return HTTP `200 application/json`: (1) `{"valid":false,"error":"SyntaxError: \"undefined\" is not valid JSON"}`; (2) `{"valid":false,"error":"TypeError: Cannot read properties of undefined (reading 'endsWith')"}`; (3) `{"valid":false,"error":"SyntaxError: Unexpected token 'o', \"not-json\" is not valid JSON"}`. (`POST` with `{"email":""}` returns `{"valid":false}` without `error`.) |
+| **Impact** | Exposes JavaScript runtime details and internal validation logic (`.endsWith(...)`) to callers, violates the `{valid: boolean}` contract, and masks malformed client calls as `200 OK`. |
+| **Evidence** | `docs/api-findings.md` §2; automated in `API-11b`, `API-11c`, and the updated global leak check in `postman/collection.json`. |
+| **Suggested fix** | Reject non-`POST` methods with `405`, wrap JSON parsing and validate `typeof body?.email === 'string'`, and return `400` with a generic error message instead of `err.toString()`. |
 
 ## BLOCKER-01 — CloudFront WAF returns 403 to headless Chromium and to Postman/Newman
 
